@@ -202,13 +202,13 @@ def build_server(env: Any) -> MCPServer:
         description: DescriptionT,
         day_of_month: Annotated[int, Field(ge=1, le=31, description="Dia do mês; 31 = último dia")],
         start_month: Annotated[MonthT | None, Field(description="Padrão: mês corrente")] = None,
-        end_month: Annotated[MonthT | None, Field(description="Último mês (inclusive). Omitir = sem fim")] = None,
+        end_month: Annotated[MonthT | None, Field(description="Último mês (inclusive); todos os meses até ele são gerados. Omitir = sem fim")] = None,
         note: NoteT | None = None,
         include_past_months: Annotated[bool, Field(
             description="Se start_month está no passado, gera também os meses passados. Antes, confira com list_transactions se já não foram lançados à mão.",
         )] = False,
     ) -> dict:
-        """Cria regra mensal (aluguel, assinatura, salário, parcelas). Gera na hora os lançamentos do mês corrente (ou de start_month, se futuro) até 12 meses à frente, ou até end_month; um mês novo entra a cada virada de mês. Ex.: "condomínio 400 todo dia 10 a partir de março" → start_month="03/2027", day_of_month=10. Valor diferente só em alguns meses (rateio)? Crie a regra com o valor normal e edite esses meses com update_transaction."""
+        """Cria regra mensal (aluguel, assinatura, salário, parcelas). Gera na hora os lançamentos a partir do mês corrente (ou de start_month, se futuro): com end_month, todos até o fim (máx. 420 meses); sem end_month, até 11 meses depois do corrente (12 contando o corrente), e um mês novo entra a cada virada de mês. Ex.: "condomínio 400 todo dia 10 a partir de março" → start_month="03/2027", day_of_month=10. Valor diferente só em alguns meses (rateio)? Crie a regra com o valor normal e edite esses meses com update_transaction."""
         return await recurrences.create_recurrence(
             db, actor(), kind=kind, amount=amount, category=category, description=description,
             day_of_month=day_of_month, start_month=start_month, end_month=end_month, note=note,
@@ -237,7 +237,7 @@ def build_server(env: Any) -> MCPServer:
         id: RecIdT,
         last_month: Annotated[MonthT | None, Field(description="Último mês em que vale. Padrão: mês corrente")] = None,
     ) -> dict:
-        """Encerra uma regra mensal e exclui (soft delete, reversível) os lançamentos gerados DEPOIS de last_month; os editados à mão são mantidos e listados. Confirme com o usuário antes."""
+        """Encerra uma regra mensal e exclui (soft delete, reversível) os lançamentos gerados DEPOIS de last_month; os editados à mão são mantidos e listados. Também serve para dar prazo a uma regra sem fim: um last_month além dos meses gerados gera os que faltam até ele. Confirme com o usuário antes."""
         return await recurrences.end_recurrence(db, actor(), id, last_month)
 
     return mcp

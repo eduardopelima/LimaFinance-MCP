@@ -38,18 +38,24 @@ def add_months(month: str, n: int) -> str:
     return f"{idx // 12:04d}-{idx % 12 + 1:02d}"
 
 
-RECURRENCE_HORIZON = 12  # meses gerados à frente, contando o corrente
+RECURRENCE_HORIZON = 12  # regra SEM fim: meses gerados à frente, contando o corrente
+MAX_RECURRENCE_MONTHS = 420  # regra COM fim: duração máxima (35 anos, financiamento longo), tudo gerado de uma vez
+
+
+def months_between(a: str, b: str) -> int:
+    """Quantidade de meses de `a` a `b`, inclusive ("2026-11", "2027-01" → 3)."""
+    (ya, ma), (yb, mb) = (map(int, x.split("-")) for x in (a, b))
+    return (yb * 12 + mb) - (ya * 12 + ma) + 1
 
 
 def recurrence_months(
     start: str, end: str | None, current: str, *, from_month: str | None = None, horizon: int = RECURRENCE_HORIZON
 ) -> list[str]:
-    """Competências que uma regra deve ter geradas: do mês corrente (ou de `from_month`, para backfill)
-    até corrente + horizon - 1, limitado a [start, end]. Meses no passado só entram com `from_month`."""
+    """Competências que uma regra deve ter geradas, a partir do mês corrente (ou de `from_month`, para backfill)
+    e limitadas a [start, end]. Com `end`: tudo até o fim. Sem `end`: janela rolante até corrente + horizon - 1.
+    Meses no passado só entram com `from_month`."""
     lo = max(start, from_month if from_month and from_month < current else current)
-    hi = add_months(current, horizon - 1)
-    if end and end < hi:
-        hi = end
+    hi = end or add_months(current, horizon - 1)
     out: list[str] = []
     m = lo
     while m <= hi:

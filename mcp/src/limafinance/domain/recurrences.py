@@ -1,5 +1,7 @@
-"""Recorrência = regra que gera lançamentos reais (chave `rec:<id>:<YYYY-MM>`), com até 12 meses de antecedência.
+"""Recorrência = regra que gera lançamentos reais (chave `rec:<id>:<YYYY-MM>`).
 
+- Com `end_month`: todos os meses até o fim são gerados de uma vez (na criação; o cron só completa regras antigas).
+- Sem fim: janela rolante de 12 meses contando o corrente; o cron diário acrescenta o mês novo na virada.
 - A regra guarda o valor "padrão". Exceções pontuais (rateio, mês pulado) são edições/exclusões dos lançamentos
   gerados: a chave fica ocupada, então a geração nunca recria nem sobrescreve.
 - Editar à mão um lançamento gerado marca `recurrence_override = 1`; reajuste e encerramento não mexem nele.
@@ -9,7 +11,10 @@
 import json
 
 from ..db import DB, Stmt, changes
-from ..lib.dates import RECURRENCE_HORIZON, add_months, clamp_day, month_of, parse_month, recurrence_months, today_in
+from ..lib.dates import (
+    MAX_RECURRENCE_MONTHS, RECURRENCE_HORIZON, add_months, clamp_day, month_of, months_between, parse_month,
+    recurrence_months, today_in,
+)
 from ..lib.errors import DomainError
 from ..lib.ids import new_id
 from ..lib.money import format_brl, parse_amount_to_cents
@@ -42,10 +47,11 @@ def _materialize_stmt(db: DB, user_id: str, items: list[dict]) -> Stmt:
 
 
 async def materialize(db: DB, user_id: str, current_month: str, only_id: str | None = None) -> int:
-    """Garante os lançamentos do mês corrente até corrente + 11 de todas as regras ativas. Idempotente
-    (ON CONFLICT DO NOTHING na chave), seguro para retry da Queue. Retorna quantos lançamentos criou."""
+    """Garante os lançamentos de todas as regras ativas: até o fim (com end_month) ou até corrente + 11 (sem fim).
+    Idempotente (ON CONFLICT DO NOTHING na chave), seguro para retry da Queue. Retorna quantos lançamentos criou."""
     sql = """SELECT id, day_of_month, start_month, end_month FROM recurrences
-             WHERE user_id = ? AND deleted_at IS NULL AND start_month <= ? AND (end_month IS NULL OR end_month >= ?)"""
+             WHERE user_id = ? AND deleted_at IS NULL AND (end_month IS NOT NULL OR start_month <= ?)
+               AND (end_month IS NULL OR end_month >= ?)"""
     args: list = [user_id, add_months(current_month, RECURRENCE_HORIZON - 1), current_month]
     if only_id:
         sql += " AND id = ?"
@@ -59,6 +65,13 @@ async def materialize(db: DB, user_id: str, current_month: str, only_id: str | N
     for i in range(0, len(items), 500):
         created += await db.run(_MATERIALIZE_SQL, json.dumps(items[i : i + 500]), user_id)
     return created
+
+
+def _check_duration(start: str, end: str | None) -> None:
+    # Com fim, tudo é gerado de uma vez: um end_month absurdo ("2999") criaria milhares de lançamentos.
+    if end and months_between(start, end) > MAX_RECURRENCE_MONTHS:
+        raise DomainError("too_long", f"Recorrência com fim pode durar no máximo {MAX_RECURRENCE_MONTHS} meses "
+                                      f"({start} a {end} são {months_between(start, end)}). Sem prazo definido? Crie sem end_month.")
 
 
 def _span(months: list[str]) -> str | None:
@@ -87,6 +100,7 @@ async def create_recurrence(
     end = parse_month(end_month, today) if end_month else None
     if end and end < start:
         raise DomainError("invalid_range", "end_month é anterior a start_month.")
+    _check_duration(start, end)
     description = description.strip()
     if not description:
         raise DomainError("description_required", "Descrição é obrigatória.")
@@ -177,10 +191,15 @@ async def update_recurrence(
     frm = max(frm, rule["start_month"])
     if rule["end_month"] and frm > rule["end_month"]:
         raise DomainError("invalid_range", f"A recorrência termina em {rule['end_month']}; from_month {frm} é depois disso.")
-    horizon_end = add_months(current, RECURRENCE_HORIZON - 1)
-    if frm > horizon_end:
-        # A regra só guarda um valor: um reajuste além do horizonte faria os meses intermediários nascerem com o valor novo.
-        raise DomainError("too_far_ahead", f"Só é possível reajustar até {horizon_end} (12 meses à frente). Peça de novo mais perto da data.")
+    if rule["end_month"]:
+        # Com fim, todos os meses já existem, então qualquer from_month vale. Completa antes as regras criadas quando
+        # a janela era de 12 meses: senão o cron geraria os meses que faltam com o valor novo.
+        await materialize(db, actor.user_id, current, only_id=rec_id)
+    else:
+        horizon_end = add_months(current, RECURRENCE_HORIZON - 1)
+        if frm > horizon_end:
+            # A regra só guarda um valor: um reajuste além da janela faria os meses intermediários nascerem com o valor novo.
+            raise DomainError("too_far_ahead", f"Só é possível reajustar até {horizon_end} (12 meses à frente). Peça de novo mais perto da data.")
 
     rule_sets: list[str] = []
     txn_sets: list[str] = []
@@ -233,10 +252,13 @@ async def update_recurrence(
 
 
 async def end_recurrence(db: DB, actor: Actor, rec_id: str, last_month: str | None = None) -> dict:
-    """Encerra a regra e exclui (soft delete) os lançamentos gerados DEPOIS do último mês. Padrão: último mês = corrente."""
+    """Encerra a regra e exclui (soft delete) os lançamentos gerados DEPOIS do último mês. Padrão: último mês = corrente.
+    Se o último mês está além da janela já gerada, gera os meses que faltam até ele."""
     today = today_in(actor.timezone)
     row = await _get_rule(db, actor, rec_id)
     last = parse_month(last_month, today) if last_month else month_of(today)
+    if last >= row["start_month"]:
+        _check_duration(row["start_month"], last)
     at = now_iso()
     if last < row["start_month"]:  # nunca valeu: soft delete da regra
         rule_stmt = db.stmt("UPDATE recurrences SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
@@ -255,6 +277,9 @@ async def end_recurrence(db: DB, actor: Actor, rec_id: str, last_month: str | No
         audit_stmt(db, actor, "recurrence.end", rec_id, {"last_month": last}),
     ])
     out = {"id": rec_id, "last_month": last, "removed_future_transactions": changes(results[1])}
+    if last >= row["start_month"]:
+        # Encerrar numa data além da janela de 12 meses: agora a regra tem fim, então gera até ele.
+        out["generated_transactions"] = await materialize(db, actor.user_id, month_of(today), only_id=rec_id)
     if kept:
         out["kept_edited"] = kept
         out["note"] = "Estes lançamentos depois do último mês foram editados à mão e foram mantidos. Pergunte se devem ser excluídos."
