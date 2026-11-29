@@ -197,18 +197,18 @@ As migrations só adicionam colunas e tabelas, então o código antigo continua 
 <summary><b>Deploy automático pelo GitHub Actions (opcional)</b></summary>
 
 O [`pipeline.yml`](.github/workflows/pipeline.yml) roda testes, typecheck, E2E com os dois Workers e dry-run do
-bundle em todo PR. Com o deploy ligado, cada merge na `main` publica em **staging** e, se a verificação passar, em
-**production**. Se a verificação pós-deploy falhar, o código volta sozinho para a versão anterior.
+bundle em todo PR. Com o deploy ligado, cada merge na `main` publica em **production**. Se a verificação pós-deploy falhar, o código volta sozinho para a versão anterior.
 
 Para ligar no seu fork:
 
 1. **Secrets do repositório**: `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers" + D1:Edit + Queues:Edit) e
    `CLOUDFLARE_ACCOUNT_ID`.
-2. **Environments** `staging` e `production`, com as chaves do `limafinance.env` como *Variables* (`LF_PREFIX`,
-   `CF_WORKERS_SUBDOMAIN`, `GOOGLE_CLIENT_ID`, `D1_ID_*`, `KV_ID_*`). Opcional: o secret `SMOKE_TOKEN`, um PAT
-   só-leitura daquele ambiente.
-3. Crie o ambiente de staging uma vez: `uv run --no-project ci/deploy_your_own.py --env staging`.
-4. **Variável do repositório** `DEPLOY_ENABLED=true`. Sem ela, o fork roda só o CI.
+2. **Environment** `production`, com as chaves do `limafinance.env` como *Variables* (`LF_PREFIX`,
+   `CF_WORKERS_SUBDOMAIN`, `GOOGLE_CLIENT_ID`, `D1_ID_PRODUCTION`, `KV_ID_PRODUCTION`). Opcional: o secret
+   `SMOKE_TOKEN`, um PAT só-leitura de produção.
+3. **Variável do repositório** `DEPLOY_ENABLED=true`. Sem ela, o fork roda só o CI.
+4. **Ruleset** na `main` (Settings → Rules): exigir PR, exigir os checks `testes + typecheck`,
+   `e2e local (OAuth + MCP + Queue)` e `bundle Python (dry-run)`, e bloquear force push.
 
 </details>
 
