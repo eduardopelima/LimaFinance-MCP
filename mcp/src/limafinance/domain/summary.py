@@ -26,14 +26,15 @@ async def month_summary(db: DB, actor: Actor, month: str | None = None) -> dict:
     aggs, budgets, pending = await db.batch_all([
         db.stmt(
             """SELECT t.kind, t.category_id, c.name, c.parent_id, p.name AS parent_name, SUM(t.amount_cents) AS total
-               FROM transactions t JOIN categories c ON c.id = t.category_id LEFT JOIN categories p ON p.id = c.parent_id
+               FROM transactions t JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id
+               LEFT JOIN categories p ON p.id = c.parent_id AND p.user_id = c.user_id
                WHERE t.user_id = ? AND t.competence_month = ? AND t.deleted_at IS NULL
                GROUP BY t.kind, t.category_id""",
             actor.user_id, m,
         ),
         db.stmt(
             """SELECT b.category_id, b.amount_cents, c.name, c.parent_id FROM budgets b
-               LEFT JOIN categories c ON c.id = b.category_id WHERE b.user_id = ? AND b.month = ?""",
+               LEFT JOIN categories c ON c.id = b.category_id AND c.user_id = b.user_id WHERE b.user_id = ? AND b.month = ?""",
             actor.user_id, m,
         ),
         db.stmt(

@@ -7,6 +7,7 @@ from ..lib.errors import DomainError
 from ..lib.ids import new_id
 from ..lib.text import levenshtein, normalize_key
 from .context import Actor, audit_stmt
+from .security import flag_if_foreign
 
 Kind = Literal["income", "expense"]
 
@@ -105,6 +106,18 @@ def resolve_category(rows: list[CategoryRow], ref: str, kind: Kind | None = None
     raise _not_found(ref, active, by_id, kind)
 
 
+async def resolve_category_for(
+    db: DB, actor: Actor, rows: list[CategoryRow], ref: str, kind: Kind | None = None
+) -> ResolvedCategory:
+    """`resolve_category` + registro de tentativa quando o `cat_...` informado pertence a outro usuário."""
+    try:
+        return resolve_category(rows, ref, kind)
+    except DomainError as e:
+        if e.code == "category_not_found" and ref.strip().startswith("cat_"):
+            await flag_if_foreign(db, actor, ref.strip())
+        raise
+
+
 def _label(kind: Kind) -> str:
     return "ENTRADA" if kind == "income" else "SAÍDA"
 
@@ -141,7 +154,7 @@ async def create_category(db: DB, actor: Actor, name: str, parent: str | None = 
     by_id = {r.id: r for r in rows}
     parent_row = None
     if parent:
-        parent_row = by_id[resolve_category(rows, parent).id]
+        parent_row = by_id[(await resolve_category_for(db, actor, rows, parent)).id]
         if parent_row.parent_id:
             raise DomainError("too_deep", "Só existem 2 níveis: categoria > subcategoria.")
         if kind and kind != parent_row.kind:

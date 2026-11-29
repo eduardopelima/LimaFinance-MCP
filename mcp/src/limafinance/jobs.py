@@ -17,7 +17,8 @@ async def enqueue_daily_jobs(env: Any) -> int:
     até o fim as regras com end_month criadas antes de elas serem geradas inteiras."""
     db = DB(env.DB)
     rows = await db.all(
-        """SELECT DISTINCT r.user_id, u.timezone FROM recurrences r JOIN users u ON u.id = r.user_id
+        """/* tenant:global fan-out do cron: lista os usuários com regra ativa, não devolve dados a ninguém */
+           SELECT DISTINCT r.user_id, u.timezone FROM recurrences r JOIN users u ON u.id = r.user_id
            WHERE r.deleted_at IS NULL AND (r.end_month IS NULL OR r.end_month >= strftime('%Y-%m', 'now', '-1 month'))"""
     )
     jobs = [{"type": "materialize_recurrences", "userId": r["user_id"], "month": month_of(today_in(r["timezone"]))} for r in rows]

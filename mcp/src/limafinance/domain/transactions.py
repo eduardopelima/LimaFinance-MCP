@@ -7,8 +7,9 @@ from ..lib.dates import month_of, parse_date, parse_month, today_in
 from ..lib.errors import DomainError
 from ..lib.ids import new_id
 from ..lib.money import format_brl, parse_amount_to_cents
-from .categories import Kind, load_categories, resolve_category
+from .categories import Kind, load_categories, resolve_category_for
 from .context import Actor, audit_stmt, now_iso
+from .security import flag_if_foreign
 
 
 class NewTransaction(BaseModel):
@@ -27,8 +28,8 @@ SELECT t.id, t.kind, t.amount_cents, t.occurred_on, t.competence_month, t.catego
        CASE WHEN p.name IS NULL THEN c.name ELSE p.name || ' > ' || c.name END AS category,
        t.description, t.note, t.recurrence_id, t.recurrence_override, t.source, t.deleted_at
 FROM transactions t
-JOIN categories c ON c.id = t.category_id
-LEFT JOIN categories p ON p.id = c.parent_id"""
+JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id
+LEFT JOIN categories p ON p.id = c.parent_id AND p.user_id = c.user_id"""
 
 
 def _view(r: dict[str, Any], today: str) -> dict[str, Any]:
@@ -66,7 +67,7 @@ async def add_transactions(db: DB, actor: Actor, items: list[NewTransaction]) ->
             cents = parse_amount_to_cents(item.amount)
             occurred = parse_date(item.date, today) if item.date else today
             competence = parse_month(item.competence_month, today) if item.competence_month else month_of(occurred)
-            cat = resolve_category(categories, item.category, item.kind)
+            cat = await resolve_category_for(db, actor, categories, item.category, item.kind)
             description = item.description.strip()
             if not description:
                 raise DomainError("description_required", "Descrição é obrigatória.")
@@ -136,7 +137,7 @@ async def list_transactions(
         where.append("t.kind = ?")
         args.append(kind)
     if category:
-        cat = resolve_category(await load_categories(db, actor.user_id), category, kind)
+        cat = await resolve_category_for(db, actor, await load_categories(db, actor.user_id), category, kind)
         where.append("(t.category_id = ? OR c.parent_id = ?)")  # raiz inclui subcategorias
         args += [cat.id, cat.id]
     if search:
@@ -150,7 +151,7 @@ async def list_transactions(
         db.stmt(f"{_SELECT_VIEW} WHERE {w} ORDER BY t.occurred_on DESC, t.created_at DESC LIMIT ? OFFSET ?", *args, limit, offset),
         db.stmt(
             f"""SELECT t.kind AS kind, COUNT(*) AS n, SUM(t.amount_cents) AS total FROM transactions t
-                JOIN categories c ON c.id = t.category_id WHERE {w} GROUP BY t.kind""",
+                JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id WHERE {w} GROUP BY t.kind""",
             *args,
         ),
     ])
@@ -170,6 +171,7 @@ async def list_transactions(
 async def _get_owned(db: DB, actor: Actor, txn_id: str) -> dict:
     row = await db.first(f"{_SELECT_VIEW} WHERE t.user_id = ? AND t.id = ?", actor.user_id, txn_id)
     if not row:
+        await flag_if_foreign(db, actor, txn_id)
         raise DomainError("not_found", f"Lançamento {txn_id} não encontrado.")
     return row
 
@@ -205,7 +207,7 @@ async def update_transaction(
     if amount is not None:
         put("amount_cents", parse_amount_to_cents(amount))
     if category is not None:
-        cat = resolve_category(await load_categories(db, actor.user_id), category, before["kind"])
+        cat = await resolve_category_for(db, actor, await load_categories(db, actor.user_id), category, before["kind"])
         sets.append("category_id = ?")
         args.append(cat.id)
         changes["category"] = cat.path

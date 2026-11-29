@@ -3,7 +3,7 @@ from ..lib.dates import parse_month, today_in
 from ..lib.errors import DomainError
 from ..lib.ids import new_id
 from ..lib.money import format_brl, parse_amount_to_cents
-from .categories import load_categories, resolve_category
+from .categories import load_categories, resolve_category_for
 from .context import Actor, audit_stmt, now_iso
 
 
@@ -17,7 +17,7 @@ async def set_budget(
 ) -> dict:
     """Define (upsert) ou remove a meta de gasto do mês. Sem categoria = teto global."""
     m = parse_month(month, today_in(actor.timezone))
-    cat = resolve_category(await load_categories(db, actor.user_id), category, "expense") if category else None
+    cat = await resolve_category_for(db, actor, await load_categories(db, actor.user_id), category, "expense") if category else None
     key = cat.id if cat else "*"
     scope = cat.path if cat else "global"
 
