@@ -52,16 +52,17 @@ echo "== build do site"
 (cd "$ROOT/web" && npm run build >"$LOGS/web-build.log" 2>&1) || { cat "$LOGS/web-build.log"; exit 1; }
 
 echo "== subindo Workers"
-(cd "$ROOT/auth" && exec npx wrangler dev --port 8788 --persist-to "$STATE" >"$LOGS/auth.log" 2>&1) &
+(cd "$ROOT/auth" && exec npx wrangler dev --port 8788 --inspector-port 9230 --persist-to "$STATE" >"$LOGS/auth.log" 2>&1) &
 PIDS+=($!)
 (cd "$ROOT/mcp" && exec uv run pywrangler dev --port 8787 --persist-to "$STATE" >"$LOGS/mcp.log" 2>&1) &
-PIDS+=($!)
-(cd "$ROOT/web" && exec npx wrangler dev --port 8789 --persist-to "$STATE" >"$LOGS/web.log" 2>&1) &
 PIDS+=($!)
 wait_for http://localhost:8788/health auth "$LOGS/auth.log"
 wait_for http://localhost:8787/health mcp "$LOGS/mcp.log"
 # prontidão real: mcp alcança o auth via Service Binding (RPC) e o D1
 wait_for "http://localhost:8787/health?deep=1" "mcp → auth (RPC) + D1" "$LOGS/mcp.log"
+# o site sobe por último: subir vários `wrangler dev` ao mesmo tempo disputa portas internas do workerd no runner
+(cd "$ROOT/web" && exec npx wrangler dev --port 8789 --inspector-port 9231 --persist-to "$STATE" >"$LOGS/web.log" 2>&1) &
+PIDS+=($!)
 wait_for "http://localhost:8789/health?deep=1" "site → auth + mcp (Service Bindings)" "$LOGS/web.log"
 
 echo "== PAT de teste"
