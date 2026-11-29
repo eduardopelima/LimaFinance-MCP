@@ -6,6 +6,7 @@ import {
   type ConsentDescription,
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
+import { isWebClient, scopesFor } from "./first-party";
 import { exchangeGoogleCode, googleAuthorizeUrl, pkcePair } from "./google";
 import { SCOPE_READ, SCOPE_WRITE, type AuthProps } from "./scopes";
 
@@ -46,7 +47,8 @@ async function showConsent(request: Request, env: Env, oauth: OAuthHelpers): Pro
   const details = await oauth.describeConsent(authReq); // antes de beginConsent: falha não deixa lixo no KV
   const consent = await oauth.beginConsent(authReq);
   consent.headers.set("Content-Type", "text/html; charset=utf-8");
-  return new Response(consentPage(details, consent.handle, devLoginEnabled(env, request), !!env.GOOGLE_CLIENT_ID), {
+  const web = await isWebClient(env, details.clientId);
+  return new Response(consentPage(details, consent.handle, devLoginEnabled(env, request), !!env.GOOGLE_CLIENT_ID, web), {
     headers: consent.headers,
   });
 }
@@ -115,19 +117,23 @@ async function finish(
   }
   const normalized = email.trim().toLowerCase();
   const props: AuthProps = { email: normalized, name, googleSub };
+  // O site só lê: o grant dele nunca leva mcp:write, mesmo com o formulário de consentimento adulterado.
+  const web = await isWebClient(env, authReq.clientId);
+  const scope = web ? scopesFor(true, []) : authReq.scope;
   const { redirectTo } = await oauth.completeAuthorization({
     request: authReq,
     // Chave do grant no KV (interna da lib; NÃO é o user_id do banco). Não pode conter ":".
     userId: googleSub ? `g_${googleSub}` : encodeURIComponent(normalized),
     metadata: { email: normalized },
-    scope: authReq.scope,
+    scope,
     props,
   });
   headers.set("Location", redirectTo);
   return new Response(null, { status: 302, headers });
 }
 
-function consentPage(d: ConsentDescription, handle: string, dev: boolean, google: boolean): string {
+function consentPage(d: ConsentDescription, handle: string, dev: boolean, google: boolean, web: boolean): string {
+  if (web) return webLoginPage(handle, dev, google);
   const origin = d.clientDomain
     ? `Publicado por <strong>${esc(d.clientDomain)}</strong>.`
     : "Este app se registrou sozinho; o nome não é verificado.";
@@ -150,6 +156,24 @@ ${loopback}
     <input type="email" name="email" placeholder="email da allowlist">
     <button name="method" value="dev">Entrar (dev) e permitir</button></fieldset>` : ""}
   <p><button name="method" value="deny">Negar</button></p>
+</form>`,
+  );
+}
+
+/** Cliente "da casa" (o site): não é um app pedindo acesso, é o login do próprio limafinance, só leitura. */
+function webLoginPage(handle: string, dev: boolean, google: boolean): string {
+  return page(
+    "Entrar no limafinance",
+    `<h1>Entrar no limafinance</h1>
+<p>O site mostra seus gastos, resumos e como conectar sua IA. Ele só <strong>lê</strong> seus dados; registrar e
+editar continua sendo pela sua IA.</p>
+<form method="post">
+  <input type="hidden" name="handle" value="${esc(handle)}">
+  ${google ? `<p><button name="method" value="google" class="primary">Entrar com Google</button></p>` : ""}
+  ${dev ? `<fieldset class="dev"><legend>Login de desenvolvimento (só localhost)</legend>
+    <input type="email" name="email" placeholder="email da allowlist">
+    <button name="method" value="dev">Entrar (dev)</button></fieldset>` : ""}
+  <p><button name="method" value="deny">Cancelar</button></p>
 </form>`,
   );
 }

@@ -36,6 +36,18 @@ def test_production_block_uses_prefix_and_subdomain():
     assert mcp["queues"]["producers"][0]["queue"] == "minhagrana-jobs"
 
 
+def test_web_block_binds_to_same_environment():
+    out = rc.render(FULL, ["production"])
+    web, auth, mcp = (out[w]["env"]["production"] for w in ("web", "auth", "mcp"))
+    assert web["name"] == "minhagrana-web"
+    assert web["vars"]["WEB_ORIGIN"] == auth["vars"]["WEB_ORIGIN"] == "https://minhagrana-web.fulano.workers.dev"
+    assert web["vars"]["AUTH_ISSUER"] == auth["vars"]["ISSUER"]
+    assert web["vars"]["MCP_RESOURCE"] == mcp["vars"]["MCP_RESOURCE"]
+    assert {s["binding"]: s["service"] for s in web["services"]} == {"AUTH": "minhagrana-auth", "MCP": "minhagrana"}
+    assert web["kv_namespaces"] == [{"binding": "SESSIONS", "id": "kv-prod"}]  # mesmo KV do OAuth, prefixo próprio
+    assert out["web"]["assets"]["directory"] == "./dist"  # herdado da base
+
+
 def test_staging_names_get_suffix():
     cfg = {**FULL, "D1_ID_STAGING": "d1-stg", "KV_ID_STAGING": "kv-stg"}
     out = rc.render(cfg, ["staging", "production"])

@@ -44,6 +44,13 @@ jobs:
           cp .dev.vars.example .dev.vars   # wrangler types lê os nomes dos segredos daqui
           npx wrangler types
           npx tsc --noEmit
+      - name: site (typecheck + testes do Worker + build)
+        working-directory: web
+        run: |
+          npx wrangler types
+          npm run typecheck
+          npm test
+          npm run build
 
   e2e:
     name: e2e local (OAuth + MCP + Queue)

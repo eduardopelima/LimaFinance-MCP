@@ -1,5 +1,5 @@
 name: setup
-description: Node + uv (com cache) e dependências de auth/ e mcp/
+description: Node + uv (com cache) e dependências de auth/, web/ e mcp/
 runs:
   using: composite
   steps:
@@ -7,7 +7,9 @@ runs:
       with:
         node-version: 22
         cache: npm
-        cache-dependency-path: auth/package-lock.json
+        cache-dependency-path: |
+          auth/package-lock.json
+          web/package-lock.json
     - uses: astral-sh/setup-uv@v10.4.0 # sem tag de major: fixe a versão completa
       with:
         version: "0.13.9" # pywrangler exige uv >= 0.13.4
@@ -16,6 +18,10 @@ runs:
     - name: npm ci (auth)
       shell: bash
       working-directory: auth
+      run: npm ci
+    - name: npm ci (web)
+      shell: bash
+      working-directory: web
       run: npm ci
     - name: uv sync (mcp)
       shell: bash

@@ -1,18 +1,24 @@
 # limafinance: guia para agentes
 
 Servidor MCP remoto que substitui uma planilha de controle financeiro. O usuário conversa com Claude, ChatGPT ou
-Gemini CLI, e o LLM chama as tools daqui. Não existe app nem site.
+Gemini CLI, e o LLM chama as tools daqui. O site (`web/`) só mostra os dados e ensina a conectar a IA: lançar e
+editar é sempre pela IA.
 Arquitetura e decisões: `docs/ARCHITECTURE.md`. Setup e clientes: `README.md`.
 
-## Dois Workers
+## Três Workers
 
 | Pasta | Worker | Linguagem | Papel |
 |---|---|---|---|
 | `mcp/` | `limafinance` | **Python** (Pyodide) | `/mcp` (todas as tools), D1, Queue, Cron, PAT, import. **Quase tudo acontece aqui.** |
 | `auth/` | `limafinance-auth` | TypeScript | Só o authorization server OAuth 2.1 (`workers-oauth-provider`, que não existe em Python). Não toca em dados. |
+| `web/` | `limafinance-web` | TypeScript + React (Vite) | Site **só leitura**: login (cliente OAuth "da casa", só `mcp:read`), sessão no KV com cookie HttpOnly, repassa `/api/*` ao Python. Não toca no D1. |
 
 O Python valida tokens OAuth via RPC: `env.AUTH.validateToken(MCP_RESOURCE, token)` (Service Binding, nunca pela internet).
 `migrations/` (raiz) é do D1, usado só pelo `mcp/`. Mudou algo em `auth/`? Mantenha-o pequeno: identidade, consentimento, tokens.
+O site fala com auth e mcp só por Service Binding: `AUTH.webClientId()` (RPC; cria o cliente OAuth do site na 1ª vez),
+`/oauth/token` e `MCP.fetch('/api/...')`. O token nunca chega ao navegador. O auth força só leitura no grant do site
+(`first-party.ts`, `finish()`), mesmo com o formulário adulterado. Dados novos no site = rota GET nova em `api.py` +
+entrada na lista `API_ROUTES` do `web/src/worker/index.ts`. Nada de escrita pelo site.
 
 ## Comandos
 
@@ -21,6 +27,8 @@ O Python valida tokens OAuth via RPC: `env.AUTH.validateToken(MCP_RESOURCE, toke
 cd auth && npm install && npx wrangler dev --port 8788 --persist-to ../.wrangler/state
 # terminal 2: mcp (porta 8787)
 cd mcp && uv sync && uv run pywrangler dev --port 8787 --persist-to ../.wrangler/state
+# terminal 3: site (porta 8789; gera o build do Vite e sobe o Worker)
+cd web && npm install && npm run dev
 
 cd mcp && uv run pytest                      # testes (lib, resolução de categoria, parser da planilha)
 cd mcp && uv run scripts/smoke.py --token lf_pat_...   # e2e: OAuth entre os 2 Workers + MCP (OAuth e PAT)
@@ -28,6 +36,8 @@ cd mcp && uv run scripts/create_token.py --email x@y --name claude-code [--read-
 cd mcp && npx wrangler d1 migrations apply limafinance --local --persist-to ../.wrangler/state
 uv run --no-project ci/render_config.py     # gera auth/ e mcp/wrangler.jsonc (rode após clonar e após mudar a base/.env)
 cd auth && npx tsc --noEmit                  # typecheck do auth (rode `npx wrangler types` após gerar a config)
+cd web && npx wrangler types && npm run typecheck && npm test   # site: typecheck + testes do Worker (vitest)
+cd mcp && uv run scripts/web_smoke.py       # e2e do site: login, sessão, /api, logout (com os 3 Workers no ar)
 npx @modelcontextprotocol/inspector --cli http://localhost:8787/mcp --transport http \
   --header "Authorization: Bearer lf_pat_..." --method tools/list
 # disparar o cron localmente (Python Worker não tem /__scheduled):
@@ -35,8 +45,9 @@ curl -X POST "http://127.0.0.1:8787/cdn-cgi/local/explorer/api/local/scheduled?w
 ```
 
 `--persist-to ../.wrangler/state` nos dois: o estado local (D1/KV) fica num lugar só.
-Antes de dizer que terminou: `uv run pytest` e, se mexeu em auth/MCP, `bash ci/e2e.sh` (é exatamente o que o CI roda;
-exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
+Antes de dizer que terminou: `uv run pytest`, `npm test` em `web/` se mexeu no site e, se mexeu em auth/MCP/site,
+`bash ci/e2e.sh` (é exatamente o que o CI roda; exige as portas 8787/8788/8789 livres, então pare os `wrangler dev` antes).
+No Windows, rode o vitest a partir de `C:\...` (letra maiúscula): com `c:` ele carrega duas vezes e falha ao achar o runner.
 
 ## CI/CD (`.github/workflows/pipeline.yml`)
 
@@ -44,9 +55,9 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
   MCP com OAuth e PAT, `check_deploy.py` contra o local, cron → Queue) e `bundle` (dry-run do deploy Python, limite de 64 MiB).
 - **Fluxo**: branch curta → PR → os 3 checks acima são **obrigatórios** (ruleset da `main`: sem push direto, merge só com
   tudo verde) → merge → push na `main`: os mesmos jobs → `deploy-production` (**automático**). Não há staging na esteira.
-  O deploy: `ci/deploy.sh production` (gera a config com `--require production` → migrations → auth → mcp) →
+  O deploy: `ci/deploy.sh production` (gera a config com `--require production` → migrations → auth → mcp → web) →
   `scripts/check_deploy.py --env production`. Só roda com a variável de repositório `DEPLOY_ENABLED=true` (forks ficam só com CI;
-  `false` pausa os deploys). Falhou a verificação → `ci/rollback.sh production` volta o **código** dos dois Workers.
+  `false` pausa os deploys). Falhou a verificação → `ci/rollback.sh production` volta o **código** dos três Workers.
   Deploy da máquina local (`ci/deploy.sh`) só em emergência: o caminho normal é o merge.
 - **Configuração por deploy, nunca no código.** `*/wrangler.base.jsonc` (versionado) + `limafinance.env` (local, fora do git)
   ou Variables do GitHub Environment (CI) → `ci/render_config.py` gera `auth/wrangler.jsonc` e `mcp/wrangler.jsonc` (fora do git).

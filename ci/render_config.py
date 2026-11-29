@@ -1,4 +1,4 @@
-"""Gera auth/wrangler.jsonc e mcp/wrangler.jsonc a partir das bases versionadas + configuração do deploy.
+"""Gera auth/, mcp/ e web/wrangler.jsonc a partir das bases versionadas + configuração do deploy.
 
     uv run --no-project ci/render_config.py                     # local (+ ambientes que estiverem configurados)
     uv run --no-project ci/render_config.py --require staging   # falha se staging não estiver completo (CI/deploy)
@@ -54,6 +54,7 @@ def names(prefix: str, env: str) -> dict[str, str]:
     return {
         "mcp": f"{prefix}{sfx}",
         "auth": f"{prefix}-auth{sfx}",
+        "web": f"{prefix}-web{sfx}",
         "d1": f"{prefix}{sfx}",
         "kv": f"{prefix}-oauth{sfx}",
         "queue": f"{prefix}-jobs{sfx}",
@@ -67,6 +68,7 @@ def urls(cfg: dict[str, str], env: str) -> dict[str, str]:
     return {
         "mcp_resource": f"https://{n['mcp']}.{sub}.workers.dev/mcp",
         "issuer": f"https://{n['auth']}.{sub}.workers.dev",
+        "web_origin": f"https://{n['web']}.{sub}.workers.dev",
     }
 
 
@@ -89,8 +91,21 @@ def auth_env_block(cfg: dict[str, str], env: str) -> dict:
     n, u = names(cfg["LF_PREFIX"], env), urls(cfg, env)
     return {
         "name": n["auth"],
-        "vars": {"ISSUER": u["issuer"], "MCP_RESOURCE": u["mcp_resource"], "GOOGLE_CLIENT_ID": cfg["GOOGLE_CLIENT_ID"], "DEV_LOGIN": "false"},
+        "vars": {"ISSUER": u["issuer"], "MCP_RESOURCE": u["mcp_resource"], "WEB_ORIGIN": u["web_origin"],
+                 "GOOGLE_CLIENT_ID": cfg["GOOGLE_CLIENT_ID"], "DEV_LOGIN": "false"},
         "kv_namespaces": [{"binding": "OAUTH_KV", "id": cfg[f"KV_ID_{env.upper()}"]}],
+    }
+
+
+def web_env_block(cfg: dict[str, str], env: str) -> dict:
+    """Site: chama o auth (OAuth + RPC webClientId) e o mcp (/api) só por Service Binding.
+    Sessões no mesmo KV do OAuth, com prefixo próprio (websess:/webstate:): não exige recurso novo."""
+    n, u = names(cfg["LF_PREFIX"], env), urls(cfg, env)
+    return {
+        "name": n["web"],
+        "vars": {"WEB_ORIGIN": u["web_origin"], "AUTH_ISSUER": u["issuer"], "MCP_RESOURCE": u["mcp_resource"]},
+        "services": [{"binding": "AUTH", "service": n["auth"]}, {"binding": "MCP", "service": n["mcp"]}],
+        "kv_namespaces": [{"binding": "SESSIONS", "id": cfg[f"KV_ID_{env.upper()}"]}],
     }
 
 
@@ -111,7 +126,7 @@ def mcp_env_block(cfg: dict[str, str], env: str) -> dict:
 
 def render(cfg: dict[str, str], envs: list[str]) -> dict[str, dict]:
     out = {}
-    for worker, block in (("auth", auth_env_block), ("mcp", mcp_env_block)):
+    for worker, block in (("auth", auth_env_block), ("mcp", mcp_env_block), ("web", web_env_block)):
         base = json.loads(strip_jsonc((ROOT / worker / "wrangler.base.jsonc").read_text(encoding="utf-8")))
         if cfg.get("CF_ACCOUNT_ID"):
             base["account_id"] = cfg["CF_ACCOUNT_ID"]
@@ -142,7 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.print:
         for e in envs:
             n, u = names(cfg["LF_PREFIX"], e), urls(cfg, e)
-            print(f"  [{e}] mcp={n['mcp']} auth={n['auth']}\n          MCP: {u['mcp_resource']}\n          auth: {u['issuer']}")
+            print(f"  [{e}] mcp={n['mcp']} auth={n['auth']} web={n['web']}\n          MCP: {u['mcp_resource']}\n"
+                  f"          auth: {u['issuer']}\n          site: {u['web_origin']}")
     return 0
 
 

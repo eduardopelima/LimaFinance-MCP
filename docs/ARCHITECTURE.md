@@ -23,6 +23,12 @@ Versão em texto:
  │  /oauth/token|register, metadata      │
  │  login Google (allowlist) | dev local │── KV "OAUTH_KV" (grants/tokens com hash)
  └───────────────────────────────────────┘
+        ▲ OAuth (cliente "da casa", só mcp:read) + RPC webClientId
+ ┌──────┴────────────────────────────────┐  Service Binding: /api/* (GET) com o token da sessão
+ │ Worker "limafinance-web" (TS + React) │──────────────────────────────▶ Worker Python /api
+ │  site estático (Static Assets, SPA)   │
+ │  /auth/login|callback|logout, sessão  │── KV (mesmo namespace, prefixos websess:/webstate:)
+ └───────────────────────────────────────┘◀── navegador (só cookie HttpOnly; nunca vê token)
 ```
 
 ## Decisões
@@ -89,7 +95,7 @@ PR ──▶ test ─┐  (checks obrigatórios:
 
 No mesmo Worker Python, em `limafinance/api.py`. Só `GET`, só leitura: lançar e editar continua sendo pelas tools.
 Autenticação igual à do `/mcp` (Bearer OAuth preso ao `MCP_RESOURCE` ou PAT, escopo `mcp:read`), e o `user_id` vem
-só do token. O site (Worker `web`, em construção) chama estas rotas por Service Binding; o navegador nunca vê o token.
+só do token. O site (Worker `web`) chama estas rotas por Service Binding; o navegador nunca vê o token.
 
 | Rota | Parâmetros | Devolve |
 |---|---|---|
@@ -101,6 +107,21 @@ só do token. O site (Worker `web`, em construção) chama estas rotas por Servi
 
 Erros em JSON `{error, message}`: 401 sem token ou token inválido, 403 sem `mcp:read`, 400 entrada inválida, 404 rota
 ou categoria inexistente, 405 método diferente de GET. Respostas com `cache-control: no-store`.
+
+## Site (`web/`, Worker `limafinance-web`)
+
+Só leitura: painel do mês, gráfico de 12 meses, lançamentos e o passo a passo para conectar a IA.
+
+- **Login**: o site é um cliente OAuth "da casa", criado pelo próprio auth (RPC `webClientId`, sem DCR, não expira),
+  público com PKCE. O auth mostra uma tela "Entrar no limafinance" sem opção de escrita e força `mcp:read` no grant
+  (`finish()`), mesmo com o formulário adulterado. O `state` vai também num cookie: o callback só aceita o login
+  iniciado no mesmo navegador.
+- **Sessão (BFF)**: tokens no KV (`websess:<sha256 do id>`, 90 dias), navegador só com `__Host-lf_session`
+  HttpOnly/Secure/SameSite=Lax. O Worker renova o access token sozinho; logout é POST da mesma origem e revoga o grant.
+- **Dados**: `/api/*` (lista fechada, só GET) repassado ao Worker Python por Service Binding com o Bearer da sessão.
+- **Cabeçalhos**: CSP `default-src 'self'` + `frame-ancestors 'none'`, nos estáticos (`public/_headers`) e nas rotas do Worker.
+- **Testes**: `web/test` (vitest: login, callback, sessão, renovação, logout) e `mcp/scripts/web_smoke.py` no E2E com
+  os três Workers (inclui provar que o token do site não tem `mcp:write`).
 
 ## Mapeamento da planilha
 
