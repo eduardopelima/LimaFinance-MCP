@@ -87,8 +87,8 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
 7. **Escrita segura**: soft delete (`deleted_at`), `idempotency_key` única por usuário, lote atômico via `db.batch([...])`
    (D1 batch = transação), e `audit_stmt(...)` **no mesmo batch** de toda escrita.
 8. **Valide tudo antes de escrever**: em lote, um item inválido aborta o lote inteiro, e o erro cita o item.
-9. **Jobs da Queue são idempotentes** (at-least-once). Recorrências usam a chave `rec:<id>:<YYYY-MM>` e ficam geradas
-   até 12 meses à frente. Lançamento gerado editado à mão = `recurrence_override = 1`: reajuste/encerramento não mexem nele.
+9. **Jobs da Queue são idempotentes** (at-least-once). Recorrências usam a chave `rec:<id>:<YYYY-MM>` e ficam geradas:
+   com `end_month`, todas até o fim (máx. 420 meses); sem fim, 12 meses contando o corrente (o cron rola a janela). Lançamento gerado editado à mão = `recurrence_override = 1`: reajuste/encerramento não mexem nele.
 10. **Segredos**: nunca logar tokens. O PAT só existe como SHA-256. O verificador de token **falha fechado** (erro = não autenticado).
 
 ## Convenções de tools MCP

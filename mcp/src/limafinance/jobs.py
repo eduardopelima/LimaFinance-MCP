@@ -13,7 +13,8 @@ from .lib.dates import month_of, today_in
 
 async def enqueue_daily_jobs(env: Any) -> int:
     """Cron diário: um job por usuário com recorrência ativa (fan-out pela Queue). Cada job garante os lançamentos
-    do mês corrente até corrente + 11; na virada do mês entra o mês novo no fim da janela."""
+    das regras sem fim até corrente + 11 (na virada do mês entra o mês novo no fim da janela) e completa
+    até o fim as regras com end_month criadas antes de elas serem geradas inteiras."""
     db = DB(env.DB)
     rows = await db.all(
         """SELECT DISTINCT r.user_id, u.timezone FROM recurrences r JOIN users u ON u.id = r.user_id

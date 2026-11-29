@@ -1,4 +1,5 @@
-"""Recorrências com horizonte de 12 meses, reajuste, exceção pontual e encerramento (SQLite real com as migrations)."""
+"""Recorrências (sem fim: janela de 12 meses; com fim: tudo até o fim), reajuste, exceção pontual e encerramento
+(SQLite real com as migrations)."""
 
 import asyncio
 
@@ -72,6 +73,55 @@ def test_future_start_end_month_and_day_clamp(ctx):
     assert all(x["d"][8:] in ("28", "29", "30", "31") for x in rows)
 
 
+def test_create_with_end_generates_until_the_end(ctx):
+    db, a = ctx
+    r = create(db, a, end_month=m(35))
+    assert [x["m"] for x in generated(db, a, r["id"])] == [m(i) for i in range(36)]
+    assert r["generated_count"] == 36 and "horizon" not in r
+    assert run(recurrences.materialize(db, a.user_id, m(1))) == 0  # nada a completar na virada
+
+
+def test_create_with_end_far_beyond_window(ctx):
+    db, a = ctx
+    r = create(db, a, start_month=m(20), end_month=m(22))
+    assert [x["m"] for x in generated(db, a, r["id"])] == [m(20), m(21), m(22)]
+
+
+def test_create_with_end_too_long_is_rejected(ctx):
+    db, a = ctx
+    with pytest.raises(Exception, match="420 meses"):
+        create(db, a, end_month=m(420))
+    assert run(db.first("SELECT COUNT(*) AS n FROM recurrences"))["n"] == 0
+
+
+def test_cron_completes_legacy_rule_with_end(ctx):
+    # Regra com fim criada quando só 12 meses eram gerados: o cron completa até o fim.
+    db, a = ctx
+    r = create(db, a, end_month=m(24))
+    run(db.run("DELETE FROM transactions WHERE recurrence_id = ? AND competence_month > ?", r["id"], m(11)))
+    assert run(recurrences.materialize(db, a.user_id, CUR)) == 13
+    assert generated(db, a, r["id"])[-1]["m"] == m(24)
+
+
+def test_adjust_legacy_rule_with_end_beyond_window(ctx):
+    db, a = ctx
+    r = create(db, a, end_month=m(24))
+    run(db.run("DELETE FROM transactions WHERE recurrence_id = ? AND competence_month > ?", r["id"], m(11)))
+    run(recurrences.update_recurrence(db, a, r["id"], from_month=m(18), amount="500"))
+    got = {x["m"]: x["c"] for x in generated(db, a, r["id"])}
+    assert len(got) == 25
+    assert got[m(12)] == got[m(17)] == 40000  # completados com o valor antigo antes do reajuste
+    assert got[m(18)] == got[m(24)] == 50000
+
+
+def test_end_recurrence_beyond_window_generates_until_last_month(ctx):
+    db, a = ctx
+    r = create(db, a)  # sem fim: 12 meses
+    res = run(recurrences.end_recurrence(db, a, r["id"], m(17)))
+    assert [x["m"] for x in generated(db, a, r["id"])] == [m(i) for i in range(18)]
+    assert res["generated_transactions"] == 6 and res["removed_future_transactions"] == 0
+
+
 def test_past_start_needs_include_past_months(ctx):
     db, a = ctx
     r1 = create(db, a, start_month=m(-2))
@@ -110,11 +160,14 @@ def test_retroactive_adjustment_and_note_edit_does_not_detach(ctx):
     assert all(x["c"] == 42000 and x["d"] == f"{x['m']}-05" and x["o"] == 0 for x in rows)
 
 
-def test_adjustment_beyond_horizon_is_rejected(ctx):
+def test_adjustment_beyond_horizon_is_rejected_only_without_end(ctx):
     db, a = ctx
     r = create(db, a)
     with pytest.raises(Exception, match="12 meses"):
         run(recurrences.update_recurrence(db, a, r["id"], from_month=m(12), amount="500"))
+    r2 = create(db, a, description="Financiamento", end_month=m(30))
+    res = run(recurrences.update_recurrence(db, a, r2["id"], from_month=m(20), amount="500"))
+    assert res["updated_transactions"] == 11
 
 
 def test_end_recurrence_removes_future_but_keeps_edited(ctx):

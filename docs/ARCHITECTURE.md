@@ -38,7 +38,7 @@ Versão em texto:
 | 7 | **PAT para bearer fixo** | Claude Code e Gemini CLI aceitam header. O token é guardado como SHA-256 e validado no Python. Escopo só-leitura opcional. |
 | 8 | **Multi-tenant desde o dia 1** | `user_id` em todas as tabelas. Vem do token, nunca de parâmetro de tool. O auth só conhece o e-mail, e o Python cria/acha o usuário. |
 | 9 | **Livro-razão único** | Entrada e saída na mesma tabela, `kind` + `amount_cents > 0`. Competência separada da data real. |
-| 10 | **Recorrência = regra materializada** | Gera lançamentos reais com a chave `rec:<id>:<mês>`, do mês corrente até 12 meses à frente (o cron diário rola a janela). A regra guarda o valor padrão; exceção pontual (rateio) = editar o lançamento, que vira `recurrence_override` e nunca é sobrescrito; reajuste = `update_recurrence` (regra + meses gerados ≥ `from_month`, exceto os editados). Lançamento com data futura sai como `previsto`. |
+| 10 | **Recorrência = regra materializada** | Gera lançamentos reais com a chave `rec:<id>:<mês>`, a partir do mês corrente: com `end_month`, todos até o fim de uma vez (máx. 420 meses); sem fim, janela de 12 meses contando o corrente, que o cron diário rola. A regra guarda o valor padrão; exceção pontual (rateio) = editar o lançamento, que vira `recurrence_override` e nunca é sobrescrito; reajuste = `update_recurrence` (regra + meses gerados ≥ `from_month`, exceto os editados). Lançamento com data futura sai como `previsto`. |
 | 11 | **Queue já na v1** | O cron faz fan-out de um job por usuário. Pronto para N usuários. Jobs novos entram em `jobs.py`. |
 | 12 | **Escrita segura** | Soft delete, idempotency_key, lote atômico, validação total antes de gravar, `audit_log` no mesmo batch, escopo `mcp:write`. |
 | 13 | **Import por script** | `mcp/scripts/import_planilha.py` (CPython, reaproveita `limafinance.lib`): CSV pt-BR → SQL idempotente, dry-run por padrão. |
@@ -80,9 +80,9 @@ PR ──▶ test ─┐
 | `delete_transactions` / `restore_transactions` | escrita | soft delete reversível (`destructiveHint` na exclusão) |
 | `create_category` | escrita | único caminho para criar categoria |
 | `set_budget` | escrita | upsert/remove. Sem categoria = teto global |
-| `create_recurrence` | escrita | gera na hora até 12 meses à frente (ou até `end_month`); `include_past_months` para backfill |
-| `update_recurrence` | escrita | reajuste permanente a partir de `from_month` (até 12 meses à frente); devolve `kept_edited` |
-| `end_recurrence` | escrita | encerra e faz soft delete dos gerados depois de `last_month` (`destructiveHint`) |
+| `create_recurrence` | escrita | gera na hora todos os meses até `end_month` (sem fim: 12 meses); `include_past_months` para backfill |
+| `update_recurrence` | escrita | reajuste permanente a partir de `from_month` (sem fim: até 12 meses à frente); devolve `kept_edited` |
+| `end_recurrence` | escrita | encerra e faz soft delete dos gerados depois de `last_month`; se `last_month` passa da janela, gera até ele (`destructiveHint`) |
 
 ## Mapeamento da planilha
 

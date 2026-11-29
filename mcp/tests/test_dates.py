@@ -80,8 +80,23 @@ def test_recurrence_window_no_end_is_12_months_from_current():
 def test_recurrence_window_future_start_and_end():
     assert recurrence_months("2027-03", None, "2026-11") == ["2027-03", "2027-04", "2027-05", "2027-06", "2027-07", "2027-08", "2027-09", "2027-10"]
     assert recurrence_months("2026-12", "2027-02", "2026-11") == ["2026-12", "2027-01", "2027-02"]
-    assert recurrence_months("2028-01", None, "2026-11") == []  # além do horizonte: entra quando a janela chegar
+    assert recurrence_months("2028-01", None, "2026-11") == []  # sem fim, além da janela: entra quando a janela chegar
     assert recurrence_months("2025-01", "2026-10", "2026-11") == []  # já terminou
+
+
+def test_recurrence_window_with_end_goes_all_the_way():
+    ms = recurrence_months("2026-11", "2029-10", "2026-11")
+    assert ms[0] == "2026-11" and ms[-1] == "2029-10" and len(ms) == 36
+    assert recurrence_months("2028-01", "2028-03", "2026-11") == ["2028-01", "2028-02", "2028-03"]
+    assert recurrence_months("2025-01", "2027-12", "2026-11")[0] == "2026-11"  # passado só com from_month
+
+
+def test_months_between():
+    from limafinance.lib.dates import months_between
+
+    assert months_between("2026-11", "2026-11") == 1
+    assert months_between("2026-11", "2027-01") == 3
+    assert months_between("2026-01", "2060-12") == 420
 
 
 def test_recurrence_window_backfill_only_with_from_month():

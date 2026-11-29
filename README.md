@@ -26,7 +26,7 @@ dados nunca passam por este repositório.
 - **Lançamentos em linguagem natural**, inclusive em lote ("registra esses 12 da fatura"), atômicos e idempotentes.
 - **Consultas**: lista com filtros, resumo do mês por categoria comparado à meta, saldo, teto restante e R$/dia.
 - **Competência é diferente de data real**: a fatura de dezembro paga em janeiro conta em dezembro.
-- **Recorrências** (aluguel, assinaturas, salário) com os próximos 12 meses já lançados como *previstos*, reajuste a
+- **Recorrências** (aluguel, assinaturas, salário) já lançadas como *previstos* (com fim: todos os meses até o fim; sem fim: os próximos 12), reajuste a
   partir de um mês e exceções pontuais (rateio, mês pulado) que nunca são sobrescritas.
 - **Escrita segura**: categoria inexistente gera erro (nunca é criada sem você pedir), exclusão é reversível e toda
   escrita fica registrada na auditoria.
@@ -220,7 +220,7 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 |---|---|
 | "gastei 32 de uber ontem" | `add_transactions` com a data de ontem no seu fuso |
 | "a fatura do cartão de dezembro deu 2.340, paguei dia 10/01" | lançamento com competência dezembro e data 10/01 |
-| "aluguel de 1.800 todo dia 5, a partir de janeiro" | `create_recurrence`; os 12 meses aparecem como previstos |
+| "aluguel de 1.800 todo dia 5, a partir de janeiro" | `create_recurrence`; sem fim, os próximos 12 meses aparecem como previstos |
 | "o aluguel subiu para 1.950 desde março" | `update_recurrence` a partir de março, sem mexer nos meses que você editou à mão |
 | "em julho não vou pagar a academia" | exclui só o lançamento de julho; a regra continua |
 | "cancelei a Netflix em agosto" | `end_recurrence`: os meses seguintes são excluídos (dá para restaurar) |
@@ -242,7 +242,7 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 | `delete_transactions` / `restore_transactions` | escrita | exclusão reversível |
 | `create_category` | escrita | único caminho para criar categoria |
 | `set_budget` | escrita | meta mensal por categoria ou teto global |
-| `create_recurrence` | escrita | regra mensal; gera na hora até 12 meses à frente (ou até o fim); backfill opcional |
+| `create_recurrence` | escrita | regra mensal; gera na hora todos os meses até o fim (ou 12 meses, se sem fim); backfill opcional |
 | `update_recurrence` | escrita | reajuste permanente a partir de um mês (pode ser passado); preserva meses editados à mão |
 | `end_recurrence` | escrita | encerra e exclui os lançamentos gerados depois do último mês |
 
