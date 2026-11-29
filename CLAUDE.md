@@ -66,8 +66,12 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
 ## Mapa (`mcp/src/`)
 
 - `entry.py`: `WorkerEntrypoint`: `fetch` (ASGI → MCP), `queue`, `scheduled`. GET/DELETE `/mcp` → 405 (stateless).
+  `/api/*` vai para `limafinance/api.py` (app Starlette própria, sem montar o MCPServer).
 - `limafinance/server.py`: `MCPServer` (SDK `mcp` 2.x) + registro das 14 tools + `guarded()` (erros e escopo).
-- `limafinance/auth.py`: `LimaTokenVerifier` (PAT via D1, OAuth via RPC) e `current_actor()`.
+- `limafinance/auth.py`: `LimaTokenVerifier` (PAT via D1, OAuth via RPC), `current_actor()` e `actor_from_token()`
+  (único lugar que transforma token em `Actor`, usado pelo MCP e pela `/api`).
+- `limafinance/api.py`: API JSON **só leitura** do site (`/api/me|summary|trend|transactions|recurrences`), mesmo
+  verificador de token e mesmas funções de `domain/`. Nada de escrita por aqui: lançar e editar é pelas tools.
 - `limafinance/schemas.py`: tipos Pydantic dos parâmetros (as descrições viram o JSON Schema que o LLM lê).
 - `limafinance/domain/`: regras de negócio + SQL. **Sem dependência de MCP**: recebe `Actor` + valores validados.
 - `limafinance/lib/`: funções puras (dinheiro, datas, texto, ids). Rodam em CPython e Pyodide, testadas com pytest.

@@ -37,7 +37,8 @@ class _Stmt:
 
 class FakeD1:
     def __init__(self):
-        self.conn = sqlite3.connect(":memory:")
+        # check_same_thread=False: o TestClient do Starlette roda o app numa thread própria (uma requisição por vez).
+        self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         for f in sorted(MIGRATIONS.glob("*.sql")):
             self.conn.executescript(f.read_text(encoding="utf-8"))

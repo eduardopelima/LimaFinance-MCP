@@ -21,6 +21,11 @@ class Default(WorkerEntrypoint):
             return Response("", status=405, headers={"Allow": "POST"})
         import asgi  # ponte ASGI ↔ Workers (Pyodide)
 
+        if path.startswith("/api/"):
+            # API JSON de leitura do site: app Starlette própria, sem montar o servidor MCP.
+            from limafinance.api import http_api
+
+            return await asgi.fetch(http_api(self.env), request.js_object, self.env)
         # Uma app por requisição: stateless de verdade (nada compartilhado entre requisições).
         return await asgi.fetch(http_app(self.env), request.js_object, self.env)
 

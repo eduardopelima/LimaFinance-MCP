@@ -85,6 +85,23 @@ PR ──▶ test ─┐  (checks obrigatórios:
 | `update_recurrence` | escrita | reajuste permanente a partir de `from_month` (sem fim: até 12 meses à frente); devolve `kept_edited` |
 | `end_recurrence` | escrita | encerra e faz soft delete dos gerados depois de `last_month`; se `last_month` passa da janela, gera até ele (`destructiveHint`) |
 
+## API de leitura do site (`/api/*`)
+
+No mesmo Worker Python, em `limafinance/api.py`. Só `GET`, só leitura: lançar e editar continua sendo pelas tools.
+Autenticação igual à do `/mcp` (Bearer OAuth preso ao `MCP_RESOURCE` ou PAT, escopo `mcp:read`), e o `user_id` vem
+só do token. O site (Worker `web`, em construção) chama estas rotas por Service Binding; o navegador nunca vê o token.
+
+| Rota | Parâmetros | Devolve |
+|---|---|---|
+| `/api/me` | | e-mail, fuso, hoje, mês corrente, árvore de categorias |
+| `/api/summary` | `month` | o mesmo de `month_summary` |
+| `/api/trend` | `months` (1–36, padrão 12), `until` | entradas, saídas e saldo por mês de competência, meses vazios zerados |
+| `/api/transactions` | `month`, `date_from`, `date_to`, `kind`, `category`, `search`, `limit`, `offset` | o mesmo de `list_transactions` |
+| `/api/recurrences` | `include_ended` | `{items}` como em `list_recurrences` |
+
+Erros em JSON `{error, message}`: 401 sem token ou token inválido, 403 sem `mcp:read`, 400 entrada inválida, 404 rota
+ou categoria inexistente, 405 método diferente de GET. Respostas com `cache-control: no-store`.
+
 ## Mapeamento da planilha
 
 | Coluna | Destino |

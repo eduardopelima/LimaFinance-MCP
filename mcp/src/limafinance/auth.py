@@ -133,7 +133,12 @@ class LimaTokenVerifier:
 
 
 def current_actor() -> Actor:
-    tok = get_access_token()
+    """Actor da requisição MCP em andamento (o SDK guarda o AccessToken validado no contexto)."""
+    return actor_from_token(get_access_token())
+
+
+def actor_from_token(tok: AccessToken | None) -> Actor:
+    """Único lugar que transforma token validado em Actor (MCP e /api): o user_id vem só daqui."""
     if tok is None or not tok.subject:
         raise DomainError("unauthenticated", "Sem identidade autenticada.")
     claims = tok.claims or {}

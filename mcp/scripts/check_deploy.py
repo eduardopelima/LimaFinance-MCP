@@ -90,6 +90,18 @@ with httpx.Client(timeout=30) as h:
           f"/health?deep=1: mcp → auth (RPC) e D1 ok ({deep.text[:120]})")
     auth_health = h.get(f"{as_url}/health") if as_url else None
     check(auth_health is not None and auth_health.status_code == 200, "auth /health → 200")
+    api_anon = h.get(f"{base}/api/me")
+    check(api_anon.status_code == 401 and api_anon.headers.get("content-type", "").startswith("application/json"),
+          "/api/me sem token → 401 JSON")
+    if a.token:
+        auth_h = {"Authorization": f"Bearer {a.token}"}
+        me = h.get(f"{base}/api/me", headers=auth_h)
+        check(me.status_code == 200 and "current_month" in me.json(), f"[pat] /api/me → {me.status_code}")
+        trend = h.get(f"{base}/api/trend", headers=auth_h)
+        check(trend.status_code == 200 and len(trend.json().get("months", [])) == 12, f"[pat] /api/trend → {trend.status_code}")
+        for path in ("summary", "transactions", "recurrences"):
+            r = h.get(f"{base}/api/{path}", headers=auth_h)
+            check(r.status_code == 200, f"[pat] /api/{path} → {r.status_code}")
 
 
 async def mcp_session(token: str) -> None:
