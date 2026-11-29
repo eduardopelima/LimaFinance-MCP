@@ -1,7 +1,10 @@
 from ..db import DB
-from ..lib.dates import days_in_month, month_of, parse_month, today_in
+from ..lib.dates import add_months, days_in_month, month_of, parse_month, today_in
+from ..lib.errors import DomainError
 from ..lib.money import format_brl
 from .context import Actor
+
+MAX_TREND_MONTHS = 36
 
 
 def _line(category_id: str, name: str, spent: int, budget: int | None) -> dict:
@@ -109,3 +112,30 @@ async def month_summary(db: DB, actor: Actor, month: str | None = None) -> dict:
         },
         "categories": categories,
     }
+
+
+async def monthly_totals(db: DB, actor: Actor, months: int = 12, until: str | None = None) -> dict:
+    """Entradas e saídas por mês de competência, dos `months` meses que terminam em `until` (padrão: mês corrente).
+    Meses sem lançamento aparecem zerados, para o gráfico não ter buracos. Inclui os previstos (data futura)."""
+    if not 1 <= months <= MAX_TREND_MONTHS:
+        raise DomainError("invalid_range", f"months precisa estar entre 1 e {MAX_TREND_MONTHS}.")
+    today = today_in(actor.timezone)
+    end = parse_month(until, today) if until else month_of(today)
+    start = add_months(end, -(months - 1))
+    rows = await db.all(
+        """SELECT competence_month AS month, kind, SUM(amount_cents) AS total FROM transactions
+           WHERE user_id = ? AND deleted_at IS NULL AND competence_month BETWEEN ? AND ?
+           GROUP BY competence_month, kind""",
+        actor.user_id, start, end,
+    )
+    by = {(r["month"], r["kind"]): int(r["total"]) for r in rows}
+    out = []
+    m = start
+    while m <= end:
+        inc, exp = by.get((m, "income"), 0), by.get((m, "expense"), 0)
+        out.append({
+            "month": m, "income_cents": inc, "expense_cents": exp, "net_cents": inc - exp,
+            "entradas": format_brl(inc), "saidas": format_brl(exp), "saldo": format_brl(inc - exp),
+        })
+        m = add_months(m, 1)
+    return {"from": start, "to": end, "months": out}
