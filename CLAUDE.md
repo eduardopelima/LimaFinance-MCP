@@ -42,10 +42,12 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
 
 - **PR**: `test` (pytest + typecheck do auth + JSON das configs), `e2e` (`ci/e2e.sh`: os dois Workers locais, OAuth completo,
   MCP com OAuth e PAT, `check_deploy.py` contra o local, cron → Queue) e `bundle` (dry-run do deploy Python, limite de 64 MiB).
-- **push na `main`**: os mesmos jobs → `deploy-staging` → `deploy-production` (**automático**, só se staging passar).
-  Cada deploy: `ci/deploy.sh <env>` (gera a config com `--require <env>` → migrations → auth → mcp) → `scripts/check_deploy.py --env <env>`.
-  Os jobs de deploy só rodam com a variável de repositório `DEPLOY_ENABLED=true` (forks ficam só com CI).
-  Falhou a verificação → `ci/rollback.sh <env>` volta o **código** dos dois Workers.
+- **Fluxo**: branch curta → PR → os 3 checks acima são **obrigatórios** (ruleset da `main`: sem push direto, merge só com
+  tudo verde) → merge → push na `main`: os mesmos jobs → `deploy-production` (**automático**). Não há staging na esteira.
+  O deploy: `ci/deploy.sh production` (gera a config com `--require production` → migrations → auth → mcp) →
+  `scripts/check_deploy.py --env production`. Só roda com a variável de repositório `DEPLOY_ENABLED=true` (forks ficam só com CI;
+  `false` pausa os deploys). Falhou a verificação → `ci/rollback.sh production` volta o **código** dos dois Workers.
+  Deploy da máquina local (`ci/deploy.sh`) só em emergência: o caminho normal é o merge.
 - **Configuração por deploy, nunca no código.** `*/wrangler.base.jsonc` (versionado) + `limafinance.env` (local, fora do git)
   ou Variables do GitHub Environment (CI) → `ci/render_config.py` gera `auth/wrangler.jsonc` e `mcp/wrangler.jsonc` (fora do git).
   Edite a base, nunca o gerado. Nomes derivam de `LF_PREFIX` e as URLs de `CF_WORKERS_SUBDOMAIN` (`render_config.names/urls`).

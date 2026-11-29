@@ -1,14 +1,16 @@
 name: pipeline
 
-# PR        → test + e2e + bundle
-# push main → test + e2e + bundle → staging (deploy + verificação) → production (deploy + verificação)
-# Verificação pós-deploy falhou → rollback automático do código daquele ambiente e o pipeline para.
+# PR        → test + e2e + bundle (checks obrigatórios do ruleset da main: o merge só libera com os três verdes)
+# push main → test + e2e + bundle → production (deploy + verificação)
+# Verificação pós-deploy falhou → rollback automático do código e o pipeline para.
+# Sem staging: o e2e do PR sobe os dois Workers completos localmente. Os scripts ainda aceitam --env staging
+# para quem quiser um (ci/deploy_your_own.py --env staging), mas a esteira não usa.
 #
 # Configuração do deploy (nada fica no código; ver README "Deploy your own"):
 #   Repo variable  DEPLOY_ENABLED=true            liga os jobs de deploy (forks ficam só com CI)
 #   Repo secrets   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
-#   Environments   staging / production → Variables: LF_PREFIX, CF_WORKERS_SUBDOMAIN, GOOGLE_CLIENT_ID,
-#                  D1_ID_<ENV>, KV_ID_<ENV> · Secret (opcional): SMOKE_TOKEN (PAT só-leitura)
+#   Environment    production → Variables: LF_PREFIX, CF_WORKERS_SUBDOMAIN, GOOGLE_CLIENT_ID,
+#                  D1_ID_PRODUCTION, KV_ID_PRODUCTION · Secret (opcional): SMOKE_TOKEN (PAT só-leitura)
 on:
   pull_request:
   push:
@@ -80,47 +82,22 @@ jobs:
           echo "bundle: ${kib} KiB (limite 64 MiB = 65536 KiB)"
           awk -v k="$kib" 'BEGIN { exit !(k < 60000) }' || { echo "::error::bundle perto/acima do limite de 64 MiB"; exit 1; }
 
-  deploy-staging:
-    name: deploy staging
+  deploy-production:
+    name: deploy production
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     needs: [test, e2e, bundle]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
-      name: staging
-    env: &deploy-env
+      name: production
+    env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       LF_PREFIX: ${{ vars.LF_PREFIX }}
       CF_WORKERS_SUBDOMAIN: ${{ vars.CF_WORKERS_SUBDOMAIN }}
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
-      D1_ID_STAGING: ${{ vars.D1_ID_STAGING }}
-      KV_ID_STAGING: ${{ vars.KV_ID_STAGING }}
       D1_ID_PRODUCTION: ${{ vars.D1_ID_PRODUCTION }}
       KV_ID_PRODUCTION: ${{ vars.KV_ID_PRODUCTION }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: deploy (config → migrations → auth → mcp)
-        id: deploy
-        run: bash ci/deploy.sh staging
-      - name: verificação pós-deploy
-        working-directory: mcp
-        run: uv run scripts/check_deploy.py --env staging ${SMOKE_TOKEN:+--token "$SMOKE_TOKEN"}
-        env:
-          SMOKE_TOKEN: ${{ secrets.SMOKE_TOKEN }}
-      - name: rollback
-        if: failure() && steps.deploy.outcome != 'skipped'
-        run: bash ci/rollback.sh staging
-
-  deploy-production:
-    name: deploy production
-    needs: [deploy-staging]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment:
-      name: production
-    env: *deploy-env
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

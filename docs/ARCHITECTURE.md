@@ -47,14 +47,15 @@ Versão em texto:
 ## CI/CD
 
 ```
-PR ──▶ test ─┐
-       e2e  ─┼─▶ (merge na main) ─▶ staging: migrations → auth → mcp → verificação ─▶ production: idem ─▶ fim
-       bundle┘                                     │ falhou                              │ falhou
-                                                   └─▶ rollback (código) e para           └─▶ rollback (código)
+PR ──▶ test ─┐  (checks obrigatórios:
+       e2e  ─┼─  merge só libera com ─▶ (merge na main) ─▶ production: migrations → auth → mcp → verificação ─▶ fim
+       bundle┘   os três verdes)                                                                │ falhou
+                                                                                                └─▶ rollback (código)
 ```
 
-- GitHub Actions. Dois ambientes Cloudflare com recursos separados (Workers, D1, KV, Queues). Produção automática no merge,
-  só depois de staging passar na verificação pós-deploy.
+- GitHub Actions. Um ambiente Cloudflare (production), publicado automaticamente no merge. Sem staging: o e2e do PR já
+  sobe os dois Workers completos; os scripts ainda aceitam `--env staging` para quem quiser criar um.
+- Ruleset na `main`: sem push direto nem force push; merge só por PR com `test`, `e2e` e `bundle` verdes.
 - O e2e do CI sobe os dois Workers de verdade (wrangler dev) e faz OAuth completo + MCP + cron/Queue. A verificação
   pós-deploy é o mesmo script rodado contra a URL publicada, sem escrever dados (PAT só-leitura opcional).
 - Rollback volta só o código. Por isso as migrations seguem expand/contract (ver `CLAUDE.md`).
