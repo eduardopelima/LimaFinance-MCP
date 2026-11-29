@@ -166,7 +166,7 @@ o = [
     box(384, 390, "Endpoint MCP", "POST /mcp · 14 tools · Pydantic", ic="tools", w=492, kind="soft",
         caption="guarded() · escopo mcp:write · user_id vem só do token"),
     box(384, 520, "Cron", "todo dia 00:00 (SP)", ic="clock", w=230, kind="soft"),
-    box(646, 520, "Consumer da fila", "gera até 12 meses", ic="workflow", w=230, kind="soft"),
+    box(646, 520, "Consumer da fila", "rola a janela (sem fim)", ic="workflow", w=230, kind="soft"),
 
     box(990, 390, "D1", "livro-razão · SQLite", GREEN, "database",
         caption="transactions · recurrences\nbudgets · audit_log"),
@@ -240,7 +240,7 @@ write("flows/2-registrar.svg", svg(1100, 380, "Fluxo 2 · Registrar um gasto",
 
 # ───────────────────────────── fluxo 3 · recorrências ─────────────────────────────
 f3 = [
-    group(32, 96, 1250, 190, "TODO DIA · JANELA ROLANTE DE 12 MESES", GROUP_N, "none", MUTED, "repeat"),
+    group(32, 96, 1250, 190, "TODO DIA · REGRAS SEM FIM: JANELA ROLANTE DE 12 MESES", GROUP_N, "none", MUTED, "repeat"),
     box(60, 140, "Cron", "0 3 * * * = 00:00 SP", ic="clock", w=220, kind="soft"),
     box(380, 140, "Queue", "1 job por usuário", ORANGE, "list", w=220),
     box(700, 140, "Consumer", "materializa a janela", ic="workflow", w=220, kind="soft"),
@@ -249,17 +249,17 @@ f3 = [
     box(380, 232, "DLQ", "após 3 falhas", RED, "alert", w=220, h=40),
     arrow([(280, 169), (378, 169)], "1. enfileira", ORANGE),
     arrow([(600, 169), (698, 169)], "2. entrega", ORANGE),
-    arrow([(920, 169), (1018, 169)], "3. +12 meses", GREEN),
+    arrow([(920, 169), (1018, 169)], "3. +1 mês", GREEN),
     arrow([(490, 198), (490, 230)], None, RED),
 
     group(32, 310, 1250, 250, "PEDIDOS DO USUÁRIO", GROUP_N, "none", MUTED, "tools"),
     box(60, 410, "Cliente MCP", "fala em linguagem natural", SLATE, "claude", w=220),
     box(700, 410, "Endpoint MCP", "domain/recurrences", ic="tools", w=220, kind="soft"),
-    arrow([(280, 424), (320, 424), (320, 360), (760, 360), (760, 408)], "create_recurrence · gera 12 meses na hora", INDIGO, seg=2, t=0.47),
+    arrow([(280, 424), (320, 424), (320, 360), (760, 360), (760, 408)], "create_recurrence · com fim: tudo até o fim · sem fim: 12 meses", INDIGO, seg=2, t=0.47),
     arrow([(280, 439), (698, 439)], "update_recurrence · reajuste a partir de um mês", SLATE),
     arrow([(280, 454), (320, 454), (320, 520), (810, 520), (810, 470)], "update_transaction · rateio = override", ORANGE, seg=2, t=0.45),
     arrow([(920, 439), (1040, 439), (1040, 200)], "regra + meses", GREEN, seg=1, t=0.42),
-    note(1060, 470, "reajuste não toca meses\neditados à mão\n(recurrence_override = 1);\nend_recurrence exclui os\nfuturos (soft delete)"),
+    note(1060, 470, "reajuste não toca meses editados\nà mão (recurrence_override = 1);\nend_recurrence exclui os futuros\n(soft delete) ou, se o fim passa\nda janela, gera até ele"),
 ]
 write("flows/3-recorrencias.svg", svg(1310, 590, "Fluxo 3 · Recorrências",
                                       "A regra guarda o valor padrão; exceções vivem nos lançamentos. Tudo idempotente pela chave rec:<id>:<mês>.", "".join(f3)))
