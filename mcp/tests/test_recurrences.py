@@ -197,3 +197,15 @@ def test_summary_and_list_split_forecast(ctx):
     assert s["expense_cents"] == 40000 and s["previsto"]["expense_cents"] == 40000 and s["realizado"]["expense_cents"] == 0
     lt = run(transactions.list_transactions(db, a, month=m(1)))
     assert lt["items"][0]["previsto"] is True
+
+
+def test_list_recurrences_paid_to_date(ctx):
+    db, a = ctx
+    r = create(db, a, start_month=m(-2), include_past_months=True, day_of_month=1)  # m(-2), m(-1), CUR já ocorreram
+    rec = next(x for x in run(recurrences.list_recurrences(db, a)) if x["id"] == r["id"])
+    assert rec["paid_count"] == 3 and rec["paid_cents"] == 3 * 40000 and rec["pago_ate_hoje"] == "R$ 1.200,00"
+    t = run(db.first("SELECT id FROM transactions WHERE user_id = ? AND recurrence_id = ? AND competence_month = ?",
+                     a.user_id, r["id"], m(-1)))
+    run(transactions.set_deleted(db, a, [t["id"]], True))  # excluído não conta
+    rec = next(x for x in run(recurrences.list_recurrences(db, a)) if x["id"] == r["id"])
+    assert rec["paid_count"] == 2 and rec["paid_cents"] == 80000

@@ -87,6 +87,7 @@ export interface Txn {
   amount_cents: number;
   occurred_on: string;
   competence_month: string;
+  category_id: string;
   category: string;
   description: string;
   note: string | null;
@@ -105,6 +106,7 @@ export interface TxnPage {
 export interface Recurrence {
   id: string;
   kind: "income" | "expense";
+  amount_cents: number;
   description: string;
   category: string;
   day_of_month: number;
@@ -112,4 +114,8 @@ export interface Recurrence {
   end_month: string | null;
   generated_until: string | null;
   valor: string;
+  /** já movimentado até hoje (lançamentos da regra com data <= hoje, sem excluídos) */
+  paid_cents: number;
+  paid_count: number;
+  pago_ate_hoje: string;
 }

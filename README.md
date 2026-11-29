@@ -269,15 +269,19 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 
 ## Desenvolvimento
 
+Só quer navegar pelo site com dados fictícios (sem Workers, sem login)? `cd web && npm install && npm run mock`
+e abra http://localhost:5173. Para o sistema inteiro local, com login de desenvolvimento:
+
 ```sh
 cd auth && npm install && cp .dev.vars.example .dev.vars && cd ..   # ALLOWED_EMAILS do login dev
 cd mcp && uv sync && cp .dev.vars.example .dev.vars && cd ..
 uv run --no-project ci/render_config.py                              # gera auth/ e mcp/wrangler.jsonc
 (cd mcp && npx wrangler d1 migrations apply DB --local --persist-to ../.wrangler/state)
 
-# dois terminais
+# três terminais
 cd auth && npx wrangler dev --port 8788 --persist-to ../.wrangler/state
 cd mcp  && uv run pywrangler dev --port 8787 --persist-to ../.wrangler/state
+cd web  && npm install && npm run dev          # site em http://localhost:8789 (login dev)
 
 cd mcp && uv run pytest        # unitários + domínio contra SQLite com as migrations reais
 bash ci/e2e.sh                 # o mesmo E2E do CI (pare os wrangler dev antes: usa as portas 8787/8788)

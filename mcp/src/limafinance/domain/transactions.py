@@ -32,6 +32,38 @@ JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id
 LEFT JOIN categories p ON p.id = c.parent_id AND p.user_id = c.user_id"""
 
 
+# Ordenação: lista de critérios como um ORDER BY ("date,category", "-amount,date"); "-" = decrescente.
+# Só nomes desta lista fechada viram SQL: o texto do cliente nunca é concatenado.
+SORT_KEYS = {
+    "date": "t.occurred_on",
+    "amount": "t.amount_cents",
+    "description": "t.description COLLATE NOCASE",
+    "category": "category COLLATE NOCASE",
+}
+MAX_SORT_KEYS = 4
+ORDER_PATTERN = r"^-?(date|amount|description|category)(,-?(date|amount|description|category)){0,3}$"
+
+
+def order_by(order: str) -> str:
+    """Ex.: -amount,date → t.amount_cents DESC, t.occurred_on ASC, ... (+ desempate estável para a paginação)."""
+    parts = [p.strip() for p in order.split(",")]
+    sql: list[str] = []
+    seen: set[str] = set()
+    for p in parts:
+        key = p[1:] if p.startswith("-") else p
+        if key not in SORT_KEYS or key in seen or len(parts) > MAX_SORT_KEYS:
+            raise DomainError(
+                "invalid_order",
+                f"order inválido: {order!r}. Use até {MAX_SORT_KEYS} critérios separados por vírgula entre "
+                f"{', '.join(SORT_KEYS)} (\"-\" na frente = decrescente). Ex.: \"date,category\" ou \"-amount\".",
+            )
+        seen.add(key)
+        sql.append(f"{SORT_KEYS[key]} {'DESC' if p.startswith('-') else 'ASC'}")
+    if "date" not in seen:
+        sql.append("t.occurred_on DESC")
+    return ", ".join([*sql, "t.created_at ASC", "t.id ASC"])
+
+
 def _view(r: dict[str, Any], today: str) -> dict[str, Any]:
     # previsto = data real ainda não chegou (ex.: recorrências geradas com antecedência).
     return {**r, "valor": format_brl(r["amount_cents"]), "previsto": r["occurred_on"] > today}
@@ -119,7 +151,9 @@ async def list_transactions(
     only_deleted: bool = False,
     limit: int = 50,
     offset: int = 0,
+    order: str = "-date",
 ) -> dict:
+    order_sql = order_by(order)
     today = today_in(actor.timezone)
     where = ["t.user_id = ?"]
     args: list[Any] = [actor.user_id]
@@ -148,7 +182,7 @@ async def list_transactions(
     offset = max(offset, 0)
     w = " AND ".join(where)
     rows, agg = await db.batch_all([
-        db.stmt(f"{_SELECT_VIEW} WHERE {w} ORDER BY t.occurred_on DESC, t.created_at DESC LIMIT ? OFFSET ?", *args, limit, offset),
+        db.stmt(f"{_SELECT_VIEW} WHERE {w} ORDER BY {order_sql} LIMIT ? OFFSET ?", *args, limit, offset),
         db.stmt(
             f"""SELECT t.kind AS kind, COUNT(*) AS n, SUM(t.amount_cents) AS total FROM transactions t
                 JOIN categories c ON c.id = t.category_id AND c.user_id = t.user_id WHERE {w} GROUP BY t.kind""",

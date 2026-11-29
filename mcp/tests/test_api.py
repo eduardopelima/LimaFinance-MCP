@@ -180,3 +180,35 @@ def test_pat_works_and_is_scoped_to_its_owner(api):
     env.DB.conn.commit()
     r = get(client, "/api/transactions", token)
     assert r.status_code == 200 and [i["description"] for i in r.json()["items"]] == ["Cinema de B"]
+
+
+def test_transactions_order(api):
+    client, _, _, _ = api
+    desc = [i["amount_cents"] for i in get(client, "/api/transactions", "tok_a", order="-amount").json()["items"]]
+    asc = [i["amount_cents"] for i in get(client, "/api/transactions", "tok_a", order="amount").json()["items"]]
+    assert desc == sorted(desc, reverse=True) and asc == sorted(asc) and desc[0] == 500000
+    names = [i["description"] for i in get(client, "/api/transactions", "tok_a", order="description").json()["items"]]
+    assert names == sorted(names, key=str.lower)
+    dates = [i["occurred_on"] for i in get(client, "/api/transactions", "tok_a").json()["items"]]
+    assert dates == sorted(dates, reverse=True)  # padrão: mais recentes primeiro
+
+
+def test_transactions_order_is_whitelisted(api):
+    client, _, _, _ = api
+    r = get(client, "/api/transactions", "tok_a", order="amount_cents; DROP TABLE transactions")
+    assert r.status_code == 400 and r.json()["error"] == "invalid_order"
+
+
+def test_transactions_multi_key_order(api):
+    client, _, _, _ = api
+    items = get(client, "/api/transactions", "tok_a", order="category,-amount").json()["items"]
+    keys = [(i["category"].lower(), -i["amount_cents"]) for i in items]
+    assert keys == sorted(keys)  # categoria crescente; dentro dela, maior valor primeiro
+
+
+@pytest.mark.parametrize("order", ["date,date", "date,-date", "date,amount,description,category,date", "valor", "date;", ""])
+def test_transactions_bad_orders(api, order):
+    client, _, _, _ = api
+    r = get(client, "/api/transactions", "tok_a", order=order)
+    # "" cai no padrão (parâmetro vazio é ignorado); o resto é recusado
+    assert (r.status_code == 200) if order == "" else (r.status_code == 400 and r.json()["error"] == "invalid_order")

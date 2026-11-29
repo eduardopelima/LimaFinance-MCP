@@ -111,11 +111,16 @@ def build_server(env: Any) -> MCPServer:
         only_deleted: Annotated[bool, Field(description="Só os excluídos (para restaurar)")] = False,
         limit: Annotated[int, Field(ge=1, le=200, description="Padrão 50")] = 50,
         offset: Annotated[int, Field(ge=0)] = 0,
+        order: Annotated[
+            str,
+            StringConstraints(pattern=transactions.ORDER_PATTERN),
+            Field(description='Critérios separados por vírgula, como um ORDER BY: date, amount, description, category; "-" na frente = decrescente. Padrão "-date" (mais recentes). Ex.: "-amount" (maiores valores), "category,-date".'),
+        ] = "-date",
     ) -> dict:
-        """Lista lançamentos com filtros. `month` filtra por COMPETÊNCIA; `date_from`/`date_to` pela data real. Categoria raiz inclui subcategorias. Retorna totais do filtro."""
+        """Lista lançamentos com filtros. `month` filtra por COMPETÊNCIA; `date_from`/`date_to` pela data real. Categoria raiz inclui subcategorias. Retorna totais do filtro. Ex.: maiores gastos do mês → kind="expense", order="-amount"."""
         return await transactions.list_transactions(
             db, actor(), month=month, date_from=date_from, date_to=date_to, kind=kind, category=category,
-            search=search, only_deleted=only_deleted, limit=limit, offset=offset,
+            search=search, only_deleted=only_deleted, limit=limit, offset=offset, order=order,
         )
 
     @mcp.tool(annotations=READ)
