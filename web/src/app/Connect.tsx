@@ -43,6 +43,15 @@ function Step({ title, children }: { title: ReactNode; children?: ReactNode }) {
 }
 
 const NAME = "limafinance";
+
+/**
+ * Link oficial do Claude que abre "Adicionar conector personalizado" já preenchido (claude.com/docs/connectors/
+ * building/directory-vs-custom, "Custom connector install link"). Só preenche: a pessoa confere e confirma.
+ */
+function claudeInstallLink(url: string): string {
+  const q = new URLSearchParams({ modal: "add-custom-connector", connectorName: NAME, connectorUrl: url });
+  return `https://claude.ai/customize/connectors?${q}`;
+}
 const TEST = "quais são minhas categorias?";
 
 type Client = "claude" | "chatgpt" | "gemini" | "claude-code";
@@ -65,13 +74,19 @@ function Login({ email }: { email: string }) {
 function ClaudeSteps({ url, email }: { url: string; email: string }) {
   return (
     <Steps>
-      <Step title={<>Abra <strong>Configurações → Conectores</strong></>}>
-        <p>No Claude (site ou app). Atalho: <a href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer">claude.ai/settings/connectors</a>.</p>
-      </Step>
-      <Step title={<>Clique em <strong>Adicionar conector personalizado</strong> e preencha</>}>
-        <Field label="Nome" value={NAME} />
-        <Field label="URL do servidor" value={url} />
-        <p>Clique em <strong>Adicionar</strong> e depois em <strong>Conectar</strong>.</p>
+      <Step title="Abra o Claude com o conector já preenchido">
+        <p>
+          <a className="button primary" href={claudeInstallLink(url)} target="_blank" rel="noreferrer">Adicionar ao Claude</a>
+        </p>
+        <p>Abre o Claude na tela <strong>Adicionar conector personalizado</strong> com nome e endereço preenchidos (o Claude
+          avisa que vieram de um link). Confira, clique em <strong>Adicionar</strong> e depois em <strong>Conectar</strong>.</p>
+        <details className="manual">
+          <summary>Prefere preencher à mão?</summary>
+          <p>Em <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Configurações → Conectores</a>,
+            clique em <strong>Adicionar → Adicionar conector personalizado</strong> e preencha:</p>
+          <Field label="Nome" value={NAME} />
+          <Field label="URL do servidor" value={url} />
+        </details>
       </Step>
       <Login email={email} />
       <Step title="Teste numa conversa nova">
@@ -109,14 +124,17 @@ function GeminiSteps({ url, email }: { url: string; email: string }) {
   const json = JSON.stringify({ mcpServers: { [NAME]: { httpUrl: url } } }, null, 2);
   return (
     <Steps>
-      <Step title={<>Abra o arquivo de configuração do Gemini CLI</>}>
-        <Field label="macOS / Linux" value="~/.gemini/settings.json" />
-        <Field label="Windows" value="%USERPROFILE%\.gemini\settings.json" />
-      </Step>
-      <Step title="Cole a configuração do limafinance">
-        <p>Arquivo vazio ou inexistente: cole tudo. Se ele já tiver um <code>"mcpServers"</code>, acrescente só o item{" "}
-          <code>"limafinance"</code> dentro dele.</p>
-        <Block value={json} />
+      <Step title="Adicione o servidor no terminal">
+        <Field label="Comando" value={`gemini mcp add --transport http -s user ${NAME} ${url}`} />
+        <p className="muted small"><code>-s user</code> vale para todos os projetos. Sem ele, vale só na pasta atual.</p>
+        <details className="manual">
+          <summary>Seu Gemini CLI não tem o comando <code>gemini mcp add</code>?</summary>
+          <p>Edite o arquivo de configuração e cole o trecho abaixo. Se ele já tiver um <code>"mcpServers"</code>, acrescente só o
+            item <code>"limafinance"</code> dentro dele.</p>
+          <Field label="macOS / Linux" value="~/.gemini/settings.json" />
+          <Field label="Windows" value="%USERPROFILE%\.gemini\settings.json" />
+          <Block value={json} />
+        </details>
       </Step>
       <Step title="Faça o login pelo Gemini CLI">
         <p>Abra o Gemini CLI e rode:</p>
@@ -136,8 +154,8 @@ function ClaudeCodeSteps({ url, email }: { url: string; email: string }) {
   return (
     <Steps>
       <Step title="Adicione o servidor no terminal">
-        <Field label="Comando" value={`claude mcp add --transport http ${NAME} ${url}`} />
-        <p className="muted small">Para usar em todos os projetos, acrescente <code>--scope user</code> ao comando.</p>
+        <Field label="Comando" value={`claude mcp add --transport http --scope user ${NAME} ${url}`} />
+        <p className="muted small"><code>--scope user</code> vale para todos os projetos. Sem ele, vale só no projeto atual.</p>
       </Step>
       <Step title="Faça o login pelo Claude Code">
         <p>Dentro do Claude Code, rode o comando abaixo, escolha o <strong>limafinance</strong> e <strong>Authenticate</strong>:</p>
