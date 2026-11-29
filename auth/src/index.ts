@@ -1,5 +1,6 @@
 import { OAuthAuthorizationServer } from "@cloudflare/workers-oauth-provider";
 import { WorkerEntrypoint, env as staticEnv } from "cloudflare:workers";
+import { ensureWebClient } from "./first-party";
 import { authHandler } from "./handler";
 import { SCOPE_READ, SCOPE_WRITE, type AuthProps } from "./scopes";
 
@@ -32,6 +33,14 @@ export default class AuthServer extends WorkerEntrypoint<Env> {
   /** RPC de prontidão: o /health?deep=1 do Worker Python usa para provar que o Service Binding funciona. */
   ping(): string {
     return "pong";
+  }
+
+  /**
+   * RPC chamado SÓ pelo Worker do site (Service Binding): client_id do cliente OAuth "da casa", criado na 1ª chamada.
+   * Sem exposição na internet: ninguém de fora cria ou descobre clientes por aqui.
+   */
+  async webClientId(): Promise<string> {
+    return ensureWebClient(this.env, authorizationServer.getOAuthApi(this.env));
   }
 
   /**

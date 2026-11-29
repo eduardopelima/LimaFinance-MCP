@@ -74,6 +74,7 @@ def check_tools() -> None:
         if not shutil.which(tool):
             raise Needs(f"{tool} não encontrado: {hint}")
     run(["npm", "ci", "--no-audit", "--no-fund"], cwd=ROOT / "auth")
+    run(["npm", "ci", "--no-audit", "--no-fund"], cwd=ROOT / "web")
     run(["uv", "sync", "--locked"], cwd=ROOT / "mcp")
     rc.main([])  # gera os wrangler.jsonc (ao menos o local) para os comandos do wrangler terem config
     print("✔ node, uv e dependências")
@@ -173,6 +174,9 @@ def deploy(env: str) -> None:
     print("✔ auth publicado")
     run(["uv", "run", "pywrangler", "deploy", "--env", env], cwd=ROOT / "mcp")
     print("✔ mcp publicado")
+    run(["npm", "run", "build"], cwd=ROOT / "web")
+    wrangler("deploy", "--env", env, cwd=ROOT / "web")
+    print("✔ site publicado")
 
 
 def check_secrets(env: str) -> None:
@@ -206,6 +210,7 @@ def summary(cfg: dict, env: str) -> None:
     print(f"""
 ✔ Pronto. limafinance ({env}) no ar.
 
+  Site:          {u['web_origin']}   (login Google, painel e instruções para conectar a IA)
   Endpoint MCP:  {u['mcp_resource']}
 
   Claude (web/desktop): Configurações → Conectores → Adicionar conector personalizado → URL acima (login Google)

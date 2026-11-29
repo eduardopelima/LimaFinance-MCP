@@ -1,10 +1,11 @@
-"""Verificação pós-deploy (staging/production). NUNCA escreve dados.
+"""Verificação pós-deploy (staging/production). NUNCA escreve dados financeiros (o /auth/login do site só
+grava um state de login no KV, que expira em 10 min, e cria o cliente OAuth do site se ainda não existir).
 
     uv run scripts/check_deploy.py --env staging [--token lf_pat_...]   # token: PAT SÓ-LEITURA (opcional)
     uv run scripts/check_deploy.py --url https://limafinance.x.workers.dev   # URL explícita
 
 Checa: /health; /mcp sem token → 401 com resource_metadata; metadata RFC 9728 aponta para o AS esperado;
-AS anuncia DCR, PKCE S256 e CIMD. Com --token: sessão MCP real (14 tools, get_context, month_summary).
+AS anuncia DCR, PKCE S256 e CIMD; /api sem token → 401; o site (CSP, bindings, /auth/login só leitura). Com --token: sessão MCP real (14 tools, get_context, month_summary).
 Tenta de novo por até ~60 s (deploy recém-publicado pode levar alguns segundos para propagar).
 """
 
@@ -23,9 +24,9 @@ import httpx
 MCP_DIR = Path(__file__).resolve().parent.parent
 
 
-def env_vars(env: str) -> dict:
-    """Lê vars do ambiente em mcp/wrangler.jsonc (comentários // em linha própria)."""
-    text = (MCP_DIR / "wrangler.jsonc").read_text(encoding="utf-8")
+def env_vars(env: str, worker: str = "mcp") -> dict:
+    """Lê vars do ambiente em <worker>/wrangler.jsonc (comentários // em linha própria)."""
+    text = (MCP_DIR.parent / worker / "wrangler.jsonc").read_text(encoding="utf-8")
     cfg = json.loads("\n".join(line for line in text.splitlines() if not line.strip().startswith("//")))
     return cfg["env"][env]["vars"]
 
@@ -34,10 +35,13 @@ p = argparse.ArgumentParser()
 p.add_argument("--env", choices=["staging", "production"])
 p.add_argument("--url", help="base do Worker MCP (sem /mcp)")
 p.add_argument("--token", help="PAT só-leitura para testar uma sessão MCP real")
+p.add_argument("--web", help="origem do site (com --env, vem de web/wrangler.jsonc)")
 a = p.parse_args()
+web = a.web
 if a.env:
     v = env_vars(a.env)
     resource, issuer = v["MCP_RESOURCE"], v["AUTH_ISSUER"]
+    web = web or env_vars(a.env, "web").get("WEB_ORIGIN")
 elif a.url:
     resource, issuer = a.url.rstrip("/") + "/mcp", None
 else:
@@ -90,6 +94,20 @@ with httpx.Client(timeout=30) as h:
           f"/health?deep=1: mcp → auth (RPC) e D1 ok ({deep.text[:120]})")
     auth_health = h.get(f"{as_url}/health") if as_url else None
     check(auth_health is not None and auth_health.status_code == 200, "auth /health → 200")
+    if web:
+        web = web.rstrip("/")
+        site = h.get(f"{web}/")
+        check(site.status_code == 200 and "frame-ancestors 'none'" in site.headers.get("content-security-policy", ""),
+              f"site {web} no ar com CSP")
+        wdeep = h.get(f"{web}/health?deep=1")
+        check(wdeep.status_code == 200 and wdeep.json().get("ok") is True, f"site → auth + mcp (Service Bindings): {wdeep.text[:120]}")
+        check(h.get(f"{web}/api/me").status_code == 401, "site: /api/me sem sessão → 401")
+        login = h.get(f"{web}/auth/login")
+        loc = login.headers.get("location", "")
+        check(login.status_code == 302 and "/authorize?" in loc and (issuer is None or loc.startswith(f"{issuer}/authorize?"))
+              and "scope=mcp%3Aread+offline_access" in loc, "site: /auth/login → authorize do auth, só leitura")
+    else:
+        print("· site não verificado (sem --env / --web)")
     api_anon = h.get(f"{base}/api/me")
     check(api_anon.status_code == 401 and api_anon.headers.get("content-type", "").startswith("application/json"),
           "/api/me sem token → 401 JSON")

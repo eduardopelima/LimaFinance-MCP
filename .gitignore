@@ -15,7 +15,10 @@ __pycache__/
 !**/.dev.vars.example
 auth/wrangler.jsonc
 mcp/wrangler.jsonc
+web/wrangler.jsonc
 auth/worker-configuration.d.ts
+web/worker-configuration.d.ts
+web/dist/
 
 # dados financeiros reais: exports da planilha e SQL gerado
 data/

@@ -1,0 +1,6 @@
+# Mesmos cabeçalhos de segurança que o Worker aplica nas rotas dinâmicas (src/worker/http.ts).
+/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin

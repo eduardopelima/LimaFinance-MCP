@@ -32,16 +32,21 @@ dados nunca passam por este repositório.
   escrita fica registrada na auditoria.
 - **Dinheiro em centavos inteiros**, e "hoje" é calculado no seu fuso (`America/Sao_Paulo`).
 - **Importação** do histórico de uma planilha (CSV pt-BR), com dry-run e reexecução segura.
+- **Site só leitura**: login com Google, painel do mês (gastos por categoria × meta, previsto), gráfico dos últimos
+  12 meses, tabela de lançamentos e o passo a passo para conectar Claude, ChatGPT, Gemini CLI e Claude Code.
 
 ## Como funciona
 
-São dois Workers na sua conta Cloudflare:
+São três Workers na sua conta Cloudflare:
 
 - **`<prefixo>`** (Python): o endpoint `/mcp` com as 14 tools, as regras de negócio, o SQL no D1 e os jobs da fila.
   Usa [Cloudflare Python Workers](https://developers.cloudflare.com/workers/languages/python/) e o SDK oficial `mcp` 2.x.
 - **`<prefixo>-auth`** (TypeScript): só o servidor OAuth 2.1, com a
   [`workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider). Faz login pelo Google, confere a
   allowlist de e-mails e emite tokens. Não lê dados financeiros.
+- **`<prefixo>-web`** (TypeScript + React): o site. Faz login como um cliente OAuth do próprio limafinance (só
+  leitura), guarda o token no servidor (o navegador só recebe um cookie HttpOnly) e busca os dados na API de leitura
+  do Worker Python. Não grava nada.
 
 O Worker Python valida cada token chamando o de auth por RPC (Service Binding, sem passar pela internet). Toda query
 filtra pelo `user_id` que vem do token, nunca de um parâmetro de tool.
@@ -141,7 +146,9 @@ cd ..
 O `ALLOWED_EMAILS` é a lista de quem pode entrar. Qualquer outro e-mail recebe "Acesso não liberado". Cada pessoa
 da lista tem os próprios dados, isolados.
 
-No fim, o instalador imprime o seu endpoint: **`https://<prefixo>.<subdominio>.workers.dev/mcp`**.
+No fim, o instalador imprime o seu site, **`https://<prefixo>-web.<subdominio>.workers.dev`**, e o endpoint MCP,
+**`https://<prefixo>.<subdominio>.workers.dev/mcp`**. Entre no site com o Google: a página **Conectar sua IA** traz o
+endereço pronto para copiar e o passo a passo de cada cliente.
 
 ### 3. Conecte o seu assistente
 
