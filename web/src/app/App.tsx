@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { type Me, Unauthenticated, getJSON, logout } from "./api";
 import { Connect } from "./Connect";
 import { Dashboard } from "./Dashboard";
+import { Recurrences } from "./Recurrences";
 import { Transactions } from "./Transactions";
 
 const ROUTES = [
   { path: "/", label: "Painel" },
   { path: "/lancamentos", label: "Lançamentos" },
+  { path: "/recorrencias", label: "Recorrências" },
   { path: "/conectar", label: "Conectar sua IA" },
 ] as const;
 
@@ -50,6 +52,10 @@ export function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [state, setState] = useState<"loading" | "anon" | "in" | "error">("loading");
   const [path, go] = usePath();
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    fetch("/config.json").then((r) => r.json()).then((c: { demo?: boolean }) => setDemo(!!c.demo)).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     getJSON<Me>("/api/me")
@@ -64,8 +70,11 @@ export function App() {
   const route = ROUTES.find((r) => r.path === path) ?? ROUTES[0];
   return (
     <>
+      {demo && <div className="demo-banner">Modo demonstração · dados fictícios (npm run mock)</div>}
       <header className="top">
-        <strong className="brand">limafinance</strong>
+        <a className="brand" href="/" onClick={(e) => { e.preventDefault(); go("/"); }} aria-label="limafinance: ir para o painel">
+          limafinance
+        </a>
         <nav>
           {ROUTES.map((r) => (
             <a key={r.path} href={r.path} aria-current={route.path === r.path ? "page" : undefined}
@@ -78,6 +87,7 @@ export function App() {
       <main className="content">
         {route.path === "/" && <Dashboard currentMonth={me.current_month} />}
         {route.path === "/lancamentos" && <Transactions currentMonth={me.current_month} categories={me.categories} />}
+        {route.path === "/recorrencias" && <Recurrences categories={me.categories} />}
         {route.path === "/conectar" && <Connect email={me.email} />}
       </main>
     </>

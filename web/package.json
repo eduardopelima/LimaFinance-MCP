@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite build && wrangler dev --port 8789 --persist-to ../.wrangler/state",
+    "mock": "vite --mode mock --open",
     "build": "vite build",
     "types": "wrangler types",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",

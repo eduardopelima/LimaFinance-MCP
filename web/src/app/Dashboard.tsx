@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type Line, type Recurrence, type Summary, type Trend, getJSON } from "./api";
+import { type Line, type Summary, type Trend, getJSON } from "./api";
 import { addMonths, monthLong } from "./format";
 import { TrendChart } from "./TrendChart";
 import { useLoad } from "./useLoad";
@@ -41,7 +41,6 @@ export function Dashboard({ currentMonth }: { currentMonth: string }) {
   const [month, setMonth] = useState(currentMonth);
   const summary = useLoad(() => getJSON<Summary>("/api/summary", { month }), [month]);
   const trend = useLoad(() => getJSON<Trend>("/api/trend", { months: 12 }), []);
-  const recs = useLoad(() => getJSON<{ items: Recurrence[] }>("/api/recurrences"), []);
   useEffect(() => { document.title = `Painel · ${monthLong(month)} · limafinance`; }, [month]);
 
   const s = summary.data;
@@ -82,25 +81,6 @@ export function Dashboard({ currentMonth }: { currentMonth: string }) {
       )}
 
       {trend.data && <TrendChart months={trend.data.months} />}
-
-      <section className="card">
-        <div className="card-head"><h2>Recorrências ativas</h2></div>
-        {recs.data && recs.data.items.length === 0 && <p className="muted">Nenhuma recorrência. Peça à sua IA: "aluguel de 1.800 todo dia 5".</p>}
-        {recs.data && recs.data.items.length > 0 && (
-          <table className="table">
-            <thead><tr><th>Descrição</th><th>Categoria</th><th>Dia</th><th>Período</th><th className="num">Valor</th></tr></thead>
-            <tbody>
-              {recs.data.items.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.description}</td><td>{r.category}</td><td>{r.day_of_month}</td>
-                  <td>{r.start_month}{r.end_month ? ` a ${r.end_month}` : " · sem fim"}</td>
-                  <td className={`num ${r.kind === "income" ? "pos" : ""}`}>{r.kind === "income" ? "+" : "−"} {r.valor}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
     </>
   );
 }

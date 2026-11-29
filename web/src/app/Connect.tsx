@@ -1,20 +1,153 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
-function Copy({ text, label = "Copiar" }: { text: string; label?: string }) {
+/** Botão de copiar com confirmação curta. */
+function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
       className="copy"
       onClick={() => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })}
+      aria-label={`Copiar ${text}`}
     >
-      {done ? "Copiado ✓" : label}
+      {done ? "Copiado ✓" : "Copiar"}
     </button>
   );
 }
 
-function Code({ text }: { text: string }) {
+/** Um valor para a pessoa colar em algum lugar: rótulo + valor + copiar, dentro do passo onde é usado. */
+function Field({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="code"><pre>{text}</pre><Copy text={text} /></div>
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <code className={mono ? "" : "plain"}>{value}</code>
+      <CopyButton text={value} />
+    </div>
+  );
+}
+
+function Block({ value }: { value: string }) {
+  return <div className="code"><pre>{value}</pre><CopyButton text={value} /></div>;
+}
+
+function Steps({ children }: { children: ReactNode }) {
+  return <ol className="steps">{children}</ol>;
+}
+
+function Step({ title, children }: { title: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="step">
+      <div className="step-title">{title}</div>
+      {children && <div className="step-body">{children}</div>}
+    </li>
+  );
+}
+
+const NAME = "limafinance";
+const TEST = "quais são minhas categorias?";
+
+type Client = "claude" | "chatgpt" | "gemini" | "claude-code";
+const CLIENTS: { id: Client; label: string; hint: string }[] = [
+  { id: "claude", label: "Claude", hint: "site, computador e celular" },
+  { id: "chatgpt", label: "ChatGPT", hint: "site e computador" },
+  { id: "gemini", label: "Gemini CLI", hint: "terminal" },
+  { id: "claude-code", label: "Claude Code", hint: "terminal" },
+];
+
+function Login({ email }: { email: string }) {
+  return (
+    <Step title={<>Entre com o Google usando <strong className="email">{email}</strong></>}>
+      <p>Na tela do limafinance, use a <strong>mesma conta</strong> deste site; com outra conta o acesso é recusado.
+        Depois escolha se a IA pode <strong>registrar e editar</strong> ou <strong>só ler</strong> e confirme.</p>
+    </Step>
+  );
+}
+
+function ClaudeSteps({ url, email }: { url: string; email: string }) {
+  return (
+    <Steps>
+      <Step title={<>Abra <strong>Configurações → Conectores</strong></>}>
+        <p>No Claude (site ou app). Atalho: <a href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer">claude.ai/settings/connectors</a>.</p>
+      </Step>
+      <Step title={<>Clique em <strong>Adicionar conector personalizado</strong> e preencha</>}>
+        <Field label="Nome" value={NAME} />
+        <Field label="URL do servidor" value={url} />
+        <p>Clique em <strong>Adicionar</strong> e depois em <strong>Conectar</strong>.</p>
+      </Step>
+      <Login email={email} />
+      <Step title="Teste numa conversa nova">
+        <p>No botão de ferramentas da conversa, confira se o <strong>limafinance</strong> está ativado e pergunte:</p>
+        <Field label="Mensagem" value={TEST} mono={false} />
+        <p className="muted small">No celular, o conector aparece sozinho depois de adicionado no site ou no computador.</p>
+      </Step>
+    </Steps>
+  );
+}
+
+function ChatGPTSteps({ url, email }: { url: string; email: string }) {
+  return (
+    <Steps>
+      <Step title={<>Ative o <strong>modo desenvolvedor</strong></>}>
+        <p><strong>Configurações → Apps e conectores → Configurações avançadas</strong> → ative <strong>Modo desenvolvedor</strong>.
+          É o que permite adicionar conectores próprios.</p>
+      </Step>
+      <Step title={<>Em <strong>Apps e conectores</strong>, clique em <strong>Criar</strong> e preencha</>}>
+        <Field label="Nome" value={NAME} />
+        <Field label="Descrição" value="Meu controle financeiro" mono={false} />
+        <Field label="URL do servidor MCP" value={url} />
+        <p>Em <strong>Autenticação</strong>, escolha <strong>OAuth</strong>. Marque que confia no aplicativo e clique em <strong>Criar</strong>.</p>
+      </Step>
+      <Login email={email} />
+      <Step title="Teste numa conversa nova">
+        <p>Clique em <strong>+ → Mais → Modo desenvolvedor</strong>, escolha o <strong>limafinance</strong> e pergunte:</p>
+        <Field label="Mensagem" value={TEST} mono={false} />
+      </Step>
+    </Steps>
+  );
+}
+
+function GeminiSteps({ url, email }: { url: string; email: string }) {
+  const json = JSON.stringify({ mcpServers: { [NAME]: { httpUrl: url } } }, null, 2);
+  return (
+    <Steps>
+      <Step title={<>Abra o arquivo de configuração do Gemini CLI</>}>
+        <Field label="macOS / Linux" value="~/.gemini/settings.json" />
+        <Field label="Windows" value="%USERPROFILE%\.gemini\settings.json" />
+      </Step>
+      <Step title="Cole a configuração do limafinance">
+        <p>Arquivo vazio ou inexistente: cole tudo. Se ele já tiver um <code>"mcpServers"</code>, acrescente só o item{" "}
+          <code>"limafinance"</code> dentro dele.</p>
+        <Block value={json} />
+      </Step>
+      <Step title="Faça o login pelo Gemini CLI">
+        <p>Abra o Gemini CLI e rode:</p>
+        <Field label="Comando" value={`/mcp auth ${NAME}`} />
+        <p>O navegador abre na tela do limafinance.</p>
+      </Step>
+      <Login email={email} />
+      <Step title="Teste">
+        <p>Rode <code>/mcp</code> para ver o limafinance conectado e pergunte:</p>
+        <Field label="Mensagem" value={TEST} mono={false} />
+      </Step>
+    </Steps>
+  );
+}
+
+function ClaudeCodeSteps({ url, email }: { url: string; email: string }) {
+  return (
+    <Steps>
+      <Step title="Adicione o servidor no terminal">
+        <Field label="Comando" value={`claude mcp add --transport http ${NAME} ${url}`} />
+        <p className="muted small">Para usar em todos os projetos, acrescente <code>--scope user</code> ao comando.</p>
+      </Step>
+      <Step title="Faça o login pelo Claude Code">
+        <p>Dentro do Claude Code, rode o comando abaixo, escolha o <strong>limafinance</strong> e <strong>Authenticate</strong>:</p>
+        <Field label="Comando" value="/mcp" />
+      </Step>
+      <Login email={email} />
+      <Step title="Teste">
+        <Field label="Mensagem" value={TEST} mono={false} />
+      </Step>
+    </Steps>
   );
 }
 
@@ -29,78 +162,77 @@ const EXAMPLES = [
 
 export function Connect({ email }: { email: string }) {
   const [mcpUrl, setMcpUrl] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
+  const [client, setClient] = useState<Client>(() => {
+    const h = window.location.hash.slice(1) as Client;
+    return CLIENTS.some((c) => c.id === h) ? h : "claude";
+  });
   useEffect(() => {
     document.title = "Conectar sua IA · limafinance";
-    fetch("/config.json").then((r) => r.json()).then((c: { mcpUrl: string }) => setMcpUrl(c.mcpUrl)).catch(() => setMcpUrl(null));
+    fetch("/config.json").then((r) => r.json())
+      .then((c: { mcpUrl: string; demo?: boolean }) => { setMcpUrl(c.mcpUrl); setDemo(!!c.demo); })
+      .catch(() => setMcpUrl(null));
   }, []);
-  const url = mcpUrl ?? "…";
-  const gemini = JSON.stringify({ mcpServers: { limafinance: { httpUrl: url } } }, null, 2);
+  const choose = (c: Client) => {
+    setClient(c);
+    window.history.replaceState(null, "", `#${c}`); // link direto para a aba: /conectar#chatgpt
+  };
 
   return (
     <>
-      <div className="page-head"><h1>Conectar sua IA</h1></div>
-      <section className="card">
-        <p>
-          O limafinance funciona dentro da sua IA: você conversa normalmente e ela registra e consulta seus gastos.
-          O endereço é o mesmo para todo mundo; quem decide de quem são os dados é o login. Ao conectar, entre com a
-          mesma conta Google deste site (<strong>{email}</strong>).
-        </p>
-        <div className="url-box">
-          <span className="muted">Endereço do conector (MCP)</span>
-          <code>{url}</code>
-          {mcpUrl && <Copy text={mcpUrl} label="Copiar endereço" />}
+      <div className="page-head">
+        <div>
+          <h1>Conectar sua IA</h1>
+          <p className="muted">Leva cerca de um minuto. Depois é só conversar: a IA registra e consulta seus gastos.</p>
         </div>
-        <p className="muted small">
-          Na tela de permissão você escolhe se a IA pode só ler ou também registrar e editar. Dá para desconectar a
-          qualquer momento nas configurações da própria IA.
+      </div>
+
+      <div className="tabs" role="tablist" aria-label="Onde você usa IA">
+        {CLIENTS.map((c) => (
+          <button key={c.id} role="tab" aria-selected={client === c.id} className="tab" onClick={() => choose(c.id)}>
+            <strong>{c.label}</strong><span>{c.hint}</span>
+          </button>
+        ))}
+      </div>
+
+      {demo && (
+        <p className="demo-note">
+          Modo demonstração: o endereço abaixo é fictício. No site publicado aparece o endereço real do seu servidor.
         </p>
+      )}
+
+      <section className="card" role="tabpanel">
+        {!mcpUrl ? <p className="muted">Carregando…</p> : (
+          <>
+            {client === "claude" && <ClaudeSteps url={mcpUrl} email={email} />}
+            {client === "chatgpt" && <ChatGPTSteps url={mcpUrl} email={email} />}
+            {client === "gemini" && <GeminiSteps url={mcpUrl} email={email} />}
+            {client === "claude-code" && <ClaudeCodeSteps url={mcpUrl} email={email} />}
+          </>
+        )}
       </section>
 
       <section className="card">
-        <h2>Claude (site, app de computador ou celular)</h2>
-        <ol>
-          <li>Abra <strong>Configurações → Conectores</strong> e escolha <strong>Adicionar conector personalizado</strong>.</li>
-          <li>Dê o nome <strong>limafinance</strong> e cole o endereço acima.</li>
-          <li>Clique em <strong>Conectar</strong>, entre com o Google e permita o acesso.</li>
-          <li>Numa conversa, ative o limafinance no menu de ferramentas e pergunte: <em>"quais são minhas categorias?"</em></li>
-        </ol>
-      </section>
-
-      <section className="card">
-        <h2>ChatGPT</h2>
-        <ol>
-          <li>Abra <strong>Configurações → Apps e conectores → Configurações avançadas</strong> e ative o <strong>modo desenvolvedor</strong>.</li>
-          <li>Em <strong>Apps e conectores</strong>, clique em <strong>Criar</strong>: nome <strong>limafinance</strong>, cole o endereço acima e escolha autenticação <strong>OAuth</strong>.</li>
-          <li>Entre com o Google e permita o acesso.</li>
-          <li>Numa conversa, escolha o limafinance em <strong>+ → Modo desenvolvedor</strong> e comece a usar.</li>
-        </ol>
-      </section>
-
-      <section className="card">
-        <h2>Gemini CLI</h2>
-        <ol>
-          <li>No arquivo <code>~/.gemini/settings.json</code>, acrescente:</li>
-        </ol>
-        <Code text={gemini} />
-        <ol start={2}>
-          <li>Abra o Gemini CLI e rode <code>/mcp auth limafinance</code>. O navegador abre para você entrar com o Google.</li>
-          <li>Confira com <code>/mcp</code>: o limafinance deve aparecer conectado.</li>
-        </ol>
-      </section>
-
-      <section className="card">
-        <h2>Claude Code</h2>
-        <ol><li>No terminal:</li></ol>
-        <Code text={`claude mcp add --transport http limafinance ${url}`} />
-        <ol start={2}>
-          <li>Dentro do Claude Code, rode <code>/mcp</code>, escolha o limafinance e <strong>Autenticar</strong>.</li>
-        </ol>
-      </section>
-
-      <section className="card">
-        <h2>O que pedir</h2>
-        <ul className="examples">{EXAMPLES.map((e) => <li key={e}>"{e}"</li>)}</ul>
+        <h2>Depois de conectado, peça por exemplo</h2>
+        <ul className="chips">
+          {EXAMPLES.map((e) => (
+            <li key={e}><span>{e}</span><CopyButton text={e} /></li>
+          ))}
+        </ul>
         <p className="muted small">Lançar, editar e excluir é sempre pela IA. Este site só mostra seus dados.</p>
+      </section>
+
+      <section className="card">
+        <h2>Deu algum problema?</h2>
+        <dl className="faq">
+          <dt>Apareceu "Acesso não liberado"</dt>
+          <dd>Você entrou com uma conta Google diferente de <strong>{email}</strong>, ou essa conta ainda não foi liberada.
+            Desconecte e conecte de novo escolhendo a conta certa.</dd>
+          <dt>A IA não usa o limafinance</dt>
+          <dd>Confira se o conector está ativado na conversa e peça de forma direta: "use o limafinance para…".</dd>
+          <dt>Quero que a IA só consulte, sem registrar</dt>
+          <dd>Desconecte e conecte de novo; na tela de permissão, desmarque "registrar, editar e excluir".</dd>
+        </dl>
       </section>
     </>
   );

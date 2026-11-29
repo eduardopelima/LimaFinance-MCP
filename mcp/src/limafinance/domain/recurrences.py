@@ -134,20 +134,29 @@ async def create_recurrence(
 
 
 async def list_recurrences(db: DB, actor: Actor, include_ended: bool = False) -> list[dict]:
-    current = month_of(today_in(actor.timezone))
+    """Regras + quanto cada uma já movimentou até hoje (`paid_*`: lançamentos da regra com data real <= hoje,
+    sem os excluídos; previstos não entram). Lançamentos de antes da regra existir (ex.: importados) não contam."""
+    today = today_in(actor.timezone)
+    current = month_of(today)
     sql = """SELECT r.id, r.kind, r.amount_cents, r.description, r.note, r.day_of_month, r.start_month, r.end_month,
                     CASE WHEN p.name IS NULL THEN c.name ELSE p.name || ' > ' || c.name END AS category,
                     (SELECT MAX(t.competence_month) FROM transactions t
                       WHERE t.user_id = r.user_id AND t.recurrence_id = r.id AND t.deleted_at IS NULL) AS generated_until
+                    , (SELECT COALESCE(SUM(t.amount_cents), 0) FROM transactions t
+                      WHERE t.user_id = r.user_id AND t.recurrence_id = r.id AND t.deleted_at IS NULL
+                        AND t.occurred_on <= ?) AS paid_cents
+                    , (SELECT COUNT(*) FROM transactions t
+                      WHERE t.user_id = r.user_id AND t.recurrence_id = r.id AND t.deleted_at IS NULL
+                        AND t.occurred_on <= ?) AS paid_count
              FROM recurrences r JOIN categories c ON c.id = r.category_id AND c.user_id = r.user_id
              LEFT JOIN categories p ON p.id = c.parent_id AND p.user_id = c.user_id
              WHERE r.user_id = ? AND r.deleted_at IS NULL"""
-    args = [actor.user_id]
+    args = [today, today, actor.user_id]
     if not include_ended:
         sql += " AND (r.end_month IS NULL OR r.end_month >= ?)"
         args.append(current)
     rows = await db.all(sql + " ORDER BY r.kind, r.day_of_month", *args)
-    return [{**r, "valor": format_brl(r["amount_cents"])} for r in rows]
+    return [{**r, "valor": format_brl(r["amount_cents"]), "pago_ate_hoje": format_brl(r["paid_cents"])} for r in rows]
 
 
 async def _get_rule(db: DB, actor: Actor, rec_id: str) -> dict:

@@ -29,6 +29,8 @@ cd auth && npm install && npx wrangler dev --port 8788 --persist-to ../.wrangler
 cd mcp && uv sync && uv run pywrangler dev --port 8787 --persist-to ../.wrangler/state
 # terminal 3: site (porta 8789; gera o build do Vite e sobe o Worker)
 cd web && npm install && npm run dev
+# só o site, com dados fictícios (sem Workers nem login; abre http://localhost:5173)
+cd web && npm run mock
 
 cd mcp && uv run pytest                      # testes (lib, resolução de categoria, parser da planilha)
 cd mcp && uv run scripts/smoke.py --token lf_pat_...   # e2e: OAuth entre os 2 Workers + MCP (OAuth e PAT)

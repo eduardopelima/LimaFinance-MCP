@@ -79,7 +79,7 @@ PR ──▶ test ─┐  (checks obrigatórios:
 |---|---|---|
 | `get_context` | leitura | hoje (SP), mês atual, árvore de categorias. O LLM chama primeiro. |
 | `list_categories` | leitura | |
-| `list_transactions` | leitura | filtros: competência, intervalo de datas, kind, categoria (inclui subs), texto, excluídos; paginação; totais |
+| `list_transactions` | leitura | filtros: competência, intervalo de datas, kind, categoria (inclui subs), texto, excluídos; ordenação em vários critérios (`order`); paginação; totais |
 | `month_summary` | leitura | entradas, saídas, saldo, por categoria vs. meta, teto global, R$/dia restante, `realizado` vs. `previsto` |
 | `list_recurrences` | leitura | |
 | `add_transactions` | escrita | lote 1–100, atômico, idempotency_key por item |
@@ -102,8 +102,8 @@ só do token. O site (Worker `web`) chama estas rotas por Service Binding; o nav
 | `/api/me` | | e-mail, fuso, hoje, mês corrente, árvore de categorias |
 | `/api/summary` | `month` | o mesmo de `month_summary` |
 | `/api/trend` | `months` (1–36, padrão 12), `until` | entradas, saídas e saldo por mês de competência, meses vazios zerados |
-| `/api/transactions` | `month`, `date_from`, `date_to`, `kind`, `category`, `search`, `limit`, `offset` | o mesmo de `list_transactions` |
-| `/api/recurrences` | `include_ended` | `{items}` como em `list_recurrences` |
+| `/api/transactions` | `month`, `date_from`, `date_to`, `kind`, `category`, `search`, `limit`, `offset`, `order` | o mesmo de `list_transactions`; `order` = até 4 critérios como um ORDER BY (`date,category`, `-amount`), lista fechada |
+| `/api/recurrences` | `include_ended` | `{items}` como em `list_recurrences`, com `paid_cents`/`paid_count`/`pago_ate_hoje` (já movimentado até hoje) |
 
 Erros em JSON `{error, message}`: 401 sem token ou token inválido, 403 sem `mcp:read`, 400 entrada inválida, 404 rota
 ou categoria inexistente, 405 método diferente de GET. Respostas com `cache-control: no-store`.

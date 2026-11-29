@@ -104,7 +104,7 @@ def http_api(env: Any) -> Starlette:
         return await transactions.list_transactions(
             db, a, month=_opt(req, "month"), date_from=_opt(req, "date_from"), date_to=_opt(req, "date_to"),
             kind=kind, category=_opt(req, "category"), search=_opt(req, "search"),
-            limit=_int(req, "limit", 50), offset=_int(req, "offset", 0),
+            limit=_int(req, "limit", 50), offset=_int(req, "offset", 0), order=_opt(req, "order") or "-date",
         )
 
     async def list_recs(req: Request, db: DB, a: Actor) -> dict:
