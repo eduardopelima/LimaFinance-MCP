@@ -88,7 +88,8 @@ class LimaTokenVerifier:
 
     async def _verify_pat(self, token: str) -> AccessToken | None:
         row = await self._db.first(
-            """SELECT t.id, t.name, t.scopes, u.id AS user_id, u.email, u.timezone
+            """/* tenant:global identifica o dono do PAT pelo hash; ainda não existe usuário */
+               SELECT t.id, t.name, t.scopes, u.id AS user_id, u.email, u.timezone
                FROM api_tokens t JOIN users u ON u.id = t.user_id
                WHERE t.token_hash = ? AND t.revoked_at IS NULL
                  AND (t.expires_at IS NULL OR t.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))""",
@@ -96,7 +97,11 @@ class LimaTokenVerifier:
         )
         if not row:
             return None
-        await self._db.run("UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", row["id"])
+        await self._db.run(
+            "/* tenant:global id vem da linha achada pelo hash do token */ "
+            "UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+            row["id"],
+        )
         scopes = [s for s in row["scopes"].split() if s in (SCOPE_READ, SCOPE_WRITE)]
         return AccessToken(
             token=token,

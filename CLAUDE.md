@@ -84,6 +84,11 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
    O Worker roda em UTC: `date.today()` está ERRADO entre 21h e 0h em SP.
 3. **Datas são strings ISO**: dia `YYYY-MM-DD`, competência `YYYY-MM`. Competência ≠ data real.
 4. **Toda query filtra por `user_id`** do `Actor`. O `user_id` vem só do token (`current_actor()`), nunca de parâmetro de tool.
+   Isso é imposto, não só convenção: `db.check_scope` recusa (em produção e nos testes) SQL em tabela de usuário sem
+   `user_id` numa comparação; os triggers da `0004` recusam referência a linha de outro usuário e troca de dono.
+   JOIN com outra tabela de usuário também compara `user_id` (`c.user_id = t.user_id`). Exceção só com
+   `/* tenant:global <motivo> */` no SQL, e o motivo precisa ser bom (hoje: cron, PAT pelo hash, registro de tentativa).
+   ID de outro usuário responde igual a ID inexistente (`not_found`); `security.flag_if_foreign` registra a tentativa.
 5. **Categoria inexistente = erro** (`category_not_found` com sugestões). Só `create_category` cria.
 6. **Sem SQL livre**. Cada operação é uma tool estreita com tipos Pydantic. Nada de tool "execute_sql".
 7. **Escrita segura**: soft delete (`deleted_at`), `idempotency_key` única por usuário, lote atômico via `db.batch([...])`
@@ -123,6 +128,9 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
 - Unicidade com NULL: colunas-chave (`parent_key`, `category_key`) em vez de índice com `COALESCE`, por causa do `ON CONFLICT`.
 - Categoria: no máximo 2 níveis, comparada por `name_key = normalize_key(name)`. Raiz em filtro/resumo inclui as subcategorias.
 - Migrations só para frente: crie `migrations/000N_*.sql`; nunca edite uma já aplicada.
+- **Tabela nova com dados de usuário** (checklist): `user_id TEXT NOT NULL REFERENCES users(id)`; índices começando por
+  `user_id`; na mesma migration, triggers de referência (cada FK para outra tabela de usuário) e de dono imutável,
+  no molde da `0004_tenant_guards.sql`; nome em `db.TENANT_TABLES`; casos em `tests/test_isolation.py` e `test_tenant_guards.py`.
 - Nunca rode SQL de escrita `--remote` à mão sem pedir ao usuário.
 
 ## Auth

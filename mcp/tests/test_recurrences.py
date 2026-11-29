@@ -91,14 +91,14 @@ def test_create_with_end_too_long_is_rejected(ctx):
     db, a = ctx
     with pytest.raises(Exception, match="420 meses"):
         create(db, a, end_month=m(420))
-    assert run(db.first("SELECT COUNT(*) AS n FROM recurrences"))["n"] == 0
+    assert run(db.first("SELECT COUNT(*) AS n FROM recurrences WHERE user_id = ?", a.user_id))["n"] == 0
 
 
 def test_cron_completes_legacy_rule_with_end(ctx):
     # Regra com fim criada quando só 12 meses eram gerados: o cron completa até o fim.
     db, a = ctx
     r = create(db, a, end_month=m(24))
-    run(db.run("DELETE FROM transactions WHERE recurrence_id = ? AND competence_month > ?", r["id"], m(11)))
+    run(db.run("DELETE FROM transactions WHERE user_id = ? AND recurrence_id = ? AND competence_month > ?", a.user_id, r["id"], m(11)))
     assert run(recurrences.materialize(db, a.user_id, CUR)) == 13
     assert generated(db, a, r["id"])[-1]["m"] == m(24)
 
@@ -106,7 +106,7 @@ def test_cron_completes_legacy_rule_with_end(ctx):
 def test_adjust_legacy_rule_with_end_beyond_window(ctx):
     db, a = ctx
     r = create(db, a, end_month=m(24))
-    run(db.run("DELETE FROM transactions WHERE recurrence_id = ? AND competence_month > ?", r["id"], m(11)))
+    run(db.run("DELETE FROM transactions WHERE user_id = ? AND recurrence_id = ? AND competence_month > ?", a.user_id, r["id"], m(11)))
     run(recurrences.update_recurrence(db, a, r["id"], from_month=m(18), amount="500"))
     got = {x["m"]: x["c"] for x in generated(db, a, r["id"])}
     assert len(got) == 25
@@ -133,7 +133,7 @@ def test_past_start_needs_include_past_months(ctx):
 def test_one_off_exception_survives_regeneration_and_adjustment(ctx):
     db, a = ctx
     r = create(db, a)
-    rows = run(db.all("SELECT id, competence_month FROM transactions WHERE recurrence_id = ? ORDER BY competence_month", r["id"]))
+    rows = run(db.all("SELECT id, competence_month FROM transactions WHERE user_id = ? AND recurrence_id = ? ORDER BY competence_month", a.user_id, r["id"]))
     rateio = [x["id"] for x in rows[2:5]]  # 3 meses de rateio: 400 → 1000
     for tid in rateio:
         run(transactions.update_transaction(db, a, tid, amount="1000"))
@@ -153,7 +153,7 @@ def test_one_off_exception_survives_regeneration_and_adjustment(ctx):
 def test_retroactive_adjustment_and_note_edit_does_not_detach(ctx):
     db, a = ctx
     r = create(db, a, start_month=m(-2), include_past_months=True)
-    first = run(db.first("SELECT id FROM transactions WHERE recurrence_id = ? AND competence_month = ?", r["id"], m(-2)))
+    first = run(db.first("SELECT id FROM transactions WHERE user_id = ? AND recurrence_id = ? AND competence_month = ?", a.user_id, r["id"], m(-2)))
     run(transactions.update_transaction(db, a, first["id"], note="pago no pix"))
     run(recurrences.update_recurrence(db, a, r["id"], from_month=m(-2), amount="420", day_of_month=5))
     rows = generated(db, a, r["id"])
@@ -173,7 +173,7 @@ def test_adjustment_beyond_horizon_is_rejected_only_without_end(ctx):
 def test_end_recurrence_removes_future_but_keeps_edited(ctx):
     db, a = ctx
     r = create(db, a)
-    edited = run(db.first("SELECT id FROM transactions WHERE recurrence_id = ? AND competence_month = ?", r["id"], m(6)))
+    edited = run(db.first("SELECT id FROM transactions WHERE user_id = ? AND recurrence_id = ? AND competence_month = ?", a.user_id, r["id"], m(6)))
     run(transactions.update_transaction(db, a, edited["id"], amount="999"))
     res = run(recurrences.end_recurrence(db, a, r["id"], m(2)))
     assert [x["m"] for x in generated(db, a, r["id"])] == [CUR, m(1), m(2), m(6)]
@@ -184,7 +184,7 @@ def test_end_recurrence_removes_future_but_keeps_edited(ctx):
 def test_deleted_month_is_not_recreated(ctx):
     db, a = ctx
     r = create(db, a)
-    t = run(db.first("SELECT id FROM transactions WHERE recurrence_id = ? AND competence_month = ?", r["id"], m(3)))
+    t = run(db.first("SELECT id FROM transactions WHERE user_id = ? AND recurrence_id = ? AND competence_month = ?", a.user_id, r["id"], m(3)))
     run(transactions.set_deleted(db, a, [t["id"]], True))
     run(recurrences.materialize(db, a.user_id, CUR))
     assert m(3) not in [x["m"] for x in generated(db, a, r["id"])]

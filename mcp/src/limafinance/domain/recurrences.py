@@ -18,8 +18,9 @@ from ..lib.dates import (
 from ..lib.errors import DomainError
 from ..lib.ids import new_id
 from ..lib.money import format_brl, parse_amount_to_cents
-from .categories import Kind, load_categories, resolve_category
+from .categories import Kind, load_categories, resolve_category_for
 from .context import Actor, audit_stmt, now_iso
+from .security import flag_if_foreign
 
 # Um statement por lote de regras (json_each): o D1 limita queries por invocação e parâmetros por query.
 _MATERIALIZE_SQL = """
@@ -94,7 +95,7 @@ async def create_recurrence(
 ) -> dict:
     today = today_in(actor.timezone)
     current = month_of(today)
-    cat = resolve_category(await load_categories(db, actor.user_id), category, kind)
+    cat = await resolve_category_for(db, actor, await load_categories(db, actor.user_id), category, kind)
     cents = parse_amount_to_cents(amount)
     start = parse_month(start_month, today) if start_month else current
     end = parse_month(end_month, today) if end_month else None
@@ -138,7 +139,8 @@ async def list_recurrences(db: DB, actor: Actor, include_ended: bool = False) ->
                     CASE WHEN p.name IS NULL THEN c.name ELSE p.name || ' > ' || c.name END AS category,
                     (SELECT MAX(t.competence_month) FROM transactions t
                       WHERE t.user_id = r.user_id AND t.recurrence_id = r.id AND t.deleted_at IS NULL) AS generated_until
-             FROM recurrences r JOIN categories c ON c.id = r.category_id LEFT JOIN categories p ON p.id = c.parent_id
+             FROM recurrences r JOIN categories c ON c.id = r.category_id AND c.user_id = r.user_id
+             LEFT JOIN categories p ON p.id = c.parent_id AND p.user_id = c.user_id
              WHERE r.user_id = ? AND r.deleted_at IS NULL"""
     args = [actor.user_id]
     if not include_ended:
@@ -155,6 +157,7 @@ async def _get_rule(db: DB, actor: Actor, rec_id: str) -> dict:
         actor.user_id, rec_id,
     )
     if not row:
+        await flag_if_foreign(db, actor, rec_id)
         raise DomainError("not_found", f"Recorrência {rec_id} não encontrada.")
     return row
 
@@ -212,7 +215,7 @@ async def update_recurrence(
         txn_sets.append("amount_cents = ?"); txn_args.append(cents)
         changed["amount_cents"] = cents
     if category is not None:
-        cat = resolve_category(await load_categories(db, actor.user_id), category, rule["kind"])
+        cat = await resolve_category_for(db, actor, await load_categories(db, actor.user_id), category, rule["kind"])
         rule_sets.append("category_id = ?"); rule_args.append(cat.id)
         txn_sets.append("category_id = ?"); txn_args.append(cat.id)
         changed["category"] = cat.path
