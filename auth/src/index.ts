@@ -1,7 +1,7 @@
 import { OAuthAuthorizationServer } from "@cloudflare/workers-oauth-provider";
 import { WorkerEntrypoint, env as staticEnv } from "cloudflare:workers";
 import { ensureWebClient } from "./first-party";
-import { authHandler } from "./handler";
+import { authHandler, isAllowed } from "./handler";
 import { SCOPE_READ, SCOPE_WRITE, type AuthProps } from "./scopes";
 
 /**
@@ -50,6 +50,9 @@ export default class AuthServer extends WorkerEntrypoint<Env> {
   async validateToken(resource: string, token: string) {
     const v = await authorizationServer.validateToken<AuthProps>(resource, token, this.env);
     if (!v) return null;
+    // O allowlist vale em TODA validação, não só no login: tirar um e-mail do ALLOWED_EMAILS corta o acesso na
+    // requisição seguinte, mesmo com access/refresh token ainda dentro da validade.
+    if (!isAllowed(this.env, v.props.email)) return null;
     return { email: v.props.email, name: v.props.name ?? null, googleSub: v.props.googleSub ?? null, scope: v.scope, clientId: v.clientId, expiresAt: v.expiresAt, audience: v.audience };
   }
 }

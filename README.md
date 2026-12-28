@@ -144,7 +144,8 @@ cd ..
 ```
 
 O `ALLOWED_EMAILS` é a lista de quem pode entrar. Qualquer outro e-mail recebe "Acesso não liberado". Cada pessoa
-da lista tem os próprios dados, isolados.
+da lista tem os próprios dados, isolados. A lista vale a cada requisição: tirar um e-mail corta na hora o acesso das
+conexões que ele já tinha (os PATs dele você revoga à parte).
 
 No fim, o instalador imprime o seu site, **`https://<prefixo>-web.<subdominio>.workers.dev`**, e o endpoint MCP,
 **`https://<prefixo>.<subdominio>.workers.dev/mcp`**. Entre no site com o Google: a página **Conectar sua IA** traz o

@@ -154,6 +154,8 @@ No Windows, rode o vitest a partir de `C:\...` (letra maiúscula): com `c:` ele 
 
 - Escopos: `mcp:read` (obrigatório), `mcp:write`, `offline_access`. Allowlist: `ALLOWED_EMAILS`, secret do Worker de auth
   (local: `auth/.dev.vars`; remoto: `wrangler secret put ALLOWED_EMAILS --env <env>`). Nunca coloque e-mails em arquivo versionado.
+  O allowlist vale em **toda** validação (`validateToken`), não só no login: tirar um e-mail corta o acesso na requisição
+  seguinte. PAT não passa pelo auth: para cortar alguém, revogue também os PATs dele (`api_tokens.revoked_at`).
 - Login: Google OIDC. Login dev: só com `DEV_LOGIN=true` **e** host loopback.
 - O grant guarda só `{email, name, googleSub}`. O Python resolve o usuário em cada validação (`auth.upsert_user`):
   **`google_sub` é a identidade** (e-mail pode mudar/ser reaproveitado). Ordem: acha pelo sub (atualiza e-mail) → acha pelo
