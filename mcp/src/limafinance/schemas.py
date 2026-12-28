@@ -49,3 +49,21 @@ class NewTransactionInput(BaseModel):
         StringConstraints(min_length=8, max_length=100),
         Field(description="Chave única por lançamento (ex.: UUID). Reenviar a mesma chave NÃO duplica. Gere uma nova por item."),
     ] | None = None
+
+
+class BankItemInput(BaseModel):
+    """Uma transação como o banco mostra (de um MCP de open finance, extrato colado, CSV...)."""
+
+    id: Annotated[str, StringConstraints(min_length=1, max_length=100), Field(description="id da transação no banco (o que a fonte devolver)")]
+    date: Annotated[str, StringConstraints(max_length=20), Field(description='Data da transação: "AAAA-MM-DD" ou "DD/MM/AAAA"')]
+    amount: Annotated[str | float, Field(description='Valor POSITIVO (sem sinal): "45,90". O sentido vai em kind.')]
+    kind: Annotated[
+        Literal["income", "expense"],
+        Field(description='"expense" = dinheiro saindo (compra no cartão, débito, Pix enviado); "income" = entrando (salário, estorno, pagamento recebido no cartão)'),
+    ]
+    description: DescriptionT
+    account: Annotated[str, StringConstraints(max_length=100), Field(description='Conta de origem: "Nubank conta", "Itaú cartão final 1234"')] | None = None
+    account_type: Annotated[Literal["bank", "credit"], Field(description='"credit" = cartão de crédito; "bank" = conta corrente/poupança')] = "bank"
+    installment: Annotated[int, Field(ge=1, le=99, description="Número da parcela, se for compra parcelada")] | None = None
+    installments: Annotated[int, Field(ge=1, le=99, description="Total de parcelas")] | None = None
+

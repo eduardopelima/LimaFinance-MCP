@@ -1,4 +1,4 @@
-"""Fábrica do servidor MCP (stateless: uma instância por requisição) e registro das 14 tools."""
+"""Fábrica do servidor MCP (stateless: uma instância por requisição) e registro das 15 tools."""
 
 import functools
 import json
@@ -14,12 +14,12 @@ from pydantic import Field, StringConstraints
 
 from .auth import LimaTokenVerifier, current_actor
 from .db import DB
-from .domain import budgets, categories, recurrences, summary, transactions
+from .domain import budgets, categories, reconcile, recurrences, summary, transactions
 from .domain.context import SCOPE_READ, SCOPE_WRITE, Actor
 from .lib.dates import month_of, today_in
 from .lib.errors import DomainError
 from .schemas import (
-    AmountT, CategoryT, DateT, DescriptionT, KindT, MonthT, NewTransactionInput, NoteT, RecIdT, TxnIdT,
+    AmountT, BankItemInput, CategoryT, DateT, DescriptionT, KindT, MonthT, NewTransactionInput, NoteT, RecIdT, TxnIdT,
 )
 
 INSTRUCTIONS = """Controle financeiro pessoal do usuário (BRL, pt-BR).
@@ -134,6 +134,20 @@ def build_server(env: Any) -> MCPServer:
     async def list_recurrences(include_ended: bool = False) -> list[dict]:
         """Regras de lançamentos mensais (assinaturas, aluguel, salário). Por padrão só as ativas. `generated_until` = último mês já gerado."""
         return await recurrences.list_recurrences(db, actor(), include_ended)
+
+    @mcp.tool(annotations=READ)
+    @guarded()
+    async def reconcile_bank(
+        items: Annotated[list[BankItemInput], Field(min_length=1, max_length=500)],
+        tolerance_days: Annotated[int, Field(ge=0, le=10, description="Diferença máxima de dias para considerar o mesmo lançamento. Padrão 3")] = 3,
+    ) -> dict:
+        """Concilia transações do BANCO com os lançamentos do limafinance. Só lê; não grava nem guarda o lote.
+        Fonte: qualquer uma que você tenha (ex.: MCP do Pluggy Passport, extrato colado). Mande o período pedido (ex.: um mês), de TODAS as contas e cartões, convertendo: valor positivo + kind (no cartão, compra = expense; pagamento/estorno = income), account_type "credit" para cartão, parcela se houver.
+        Devolve: ja_importados, conferidos, internos (transferência entre contas próprias, pagamento de fatura: não lançar), a_revisar, so_no_banco (com categoria_sugerida, idempotency_key e candidatos) e so_no_limafinance.
+        Depois: mostre ao usuário e, com o OK dele, lance os que faltam com add_transactions usando a idempotency_key devolvida (nunca duplica). Ex.: "concilia dezembro com meu banco"."""
+        return await reconcile.reconcile_bank(
+            db, actor(), [reconcile.BankItem(**i.model_dump()) for i in items], tolerance_days,
+        )
 
     # ---------------- escrita ----------------
 

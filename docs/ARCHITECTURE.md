@@ -13,7 +13,7 @@ Versão em texto:
  Claude (web/desktop/Code) ─┐                        ┌─────────────────────────────────────────────┐
  ChatGPT (dev mode)        ─┼── HTTPS /mcp ─────────▶│ Worker "limafinance" (PYTHON)               │
  Gemini CLI                ─┘                        │  /mcp  MCPServer (SDK mcp 2.x) stateless     │
-        │                                            │        14 tools · Pydantic · domínio · SQL   │
+        │                                            │        15 tools · Pydantic · domínio · SQL   │
         │ 401 → /.well-known/oauth-protected-resource│  auth: PAT "lf_pat_…" (D1)                   │
         │      aponta para o authorization server    │        ou OAuth ──RPC──┐                     │
         ▼                                            │  cron 03:00 UTC ─▶ Queue ─▶ consumer         │

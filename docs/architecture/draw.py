@@ -163,7 +163,7 @@ o = [
     box(990, 190, "KV", "OAUTH_KV · grants", SLATE, "key", caption="tokens só como hash"),
 
     group(360, 336, 540, 290, "WORKER MCP · PYTHON (PYODIDE)", GROUP_W, GROUP_W_FILL, SOFT_INK, "python"),
-    box(384, 390, "Endpoint MCP", "POST /mcp · 14 tools · Pydantic", ic="tools", w=492, kind="soft",
+    box(384, 390, "Endpoint MCP", "POST /mcp · 15 tools · Pydantic", ic="tools", w=492, kind="soft",
         caption="guarded() · escopo mcp:write · user_id vem só do token"),
     box(384, 520, "Cron", "todo dia 00:00 (SP)", ic="clock", w=230, kind="soft"),
     box(646, 520, "Consumer da fila", "rola a janela (sem fim)", ic="workflow", w=230, kind="soft"),
