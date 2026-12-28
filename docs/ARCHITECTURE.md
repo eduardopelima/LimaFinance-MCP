@@ -23,12 +23,6 @@ Versão em texto:
  │  /oauth/token|register, metadata      │
  │  login Google (allowlist) | dev local │── KV "OAUTH_KV" (grants/tokens com hash)
  └───────────────────────────────────────┘
-        ▲ OAuth (cliente "da casa", só mcp:read) + RPC webClientId
- ┌──────┴────────────────────────────────┐  Service Binding: /api/* (GET) com o token da sessão
- │ Worker "limafinance-web" (TS + React) │──────────────────────────────▶ Worker Python /api
- │  site estático (Static Assets, SPA)   │
- │  /auth/login|callback|logout, sessão  │── KV (mesmo namespace, prefixos websess:/webstate:)
- └───────────────────────────────────────┘◀── navegador (só cookie HttpOnly; nunca vê token)
 ```
 
 ## Decisões
@@ -91,38 +85,6 @@ PR ──▶ test ─┐  (checks obrigatórios:
 | `update_recurrence` | escrita | reajuste permanente a partir de `from_month` (sem fim: até 12 meses à frente); devolve `kept_edited` |
 | `end_recurrence` | escrita | encerra e faz soft delete dos gerados depois de `last_month`; se `last_month` passa da janela, gera até ele (`destructiveHint`) |
 
-## API de leitura do site (`/api/*`)
-
-No mesmo Worker Python, em `limafinance/api.py`. Só `GET`, só leitura: lançar e editar continua sendo pelas tools.
-Autenticação igual à do `/mcp` (Bearer OAuth preso ao `MCP_RESOURCE` ou PAT, escopo `mcp:read`), e o `user_id` vem
-só do token. O site (Worker `web`) chama estas rotas por Service Binding; o navegador nunca vê o token.
-
-| Rota | Parâmetros | Devolve |
-|---|---|---|
-| `/api/me` | | e-mail, fuso, hoje, mês corrente, árvore de categorias |
-| `/api/summary` | `month` | o mesmo de `month_summary` |
-| `/api/trend` | `months` (1–36, padrão 12), `until` | entradas, saídas e saldo por mês de competência, meses vazios zerados |
-| `/api/transactions` | `month`, `date_from`, `date_to`, `kind`, `category`, `search`, `limit`, `offset`, `order` | o mesmo de `list_transactions`; `order` = até 4 critérios como um ORDER BY (`date,category`, `-amount`), lista fechada |
-| `/api/recurrences` | `include_ended` | `{items}` como em `list_recurrences`, com `paid_cents`/`paid_count`/`pago_ate_hoje` (já movimentado até hoje) |
-
-Erros em JSON `{error, message}`: 401 sem token ou token inválido, 403 sem `mcp:read`, 400 entrada inválida, 404 rota
-ou categoria inexistente, 405 método diferente de GET. Respostas com `cache-control: no-store`.
-
-## Site (`web/`, Worker `limafinance-web`)
-
-Só leitura: painel do mês, gráfico de 12 meses, lançamentos e o passo a passo para conectar a IA.
-
-- **Login**: o site é um cliente OAuth "da casa", criado pelo próprio auth (RPC `webClientId`, sem DCR, não expira),
-  público com PKCE. O auth mostra uma tela "Entrar no limafinance" sem opção de escrita e força `mcp:read` no grant
-  (`finish()`), mesmo com o formulário adulterado. O `state` vai também num cookie: o callback só aceita o login
-  iniciado no mesmo navegador.
-- **Sessão (BFF)**: tokens no KV (`websess:<sha256 do id>`, 90 dias), navegador só com `__Host-lf_session`
-  HttpOnly/Secure/SameSite=Lax. O Worker renova o access token sozinho; logout é POST da mesma origem e revoga o grant.
-- **Dados**: `/api/*` (lista fechada, só GET) repassado ao Worker Python por Service Binding com o Bearer da sessão.
-- **Cabeçalhos**: CSP `default-src 'self'` + `frame-ancestors 'none'`, nos estáticos (`public/_headers`) e nas rotas do Worker.
-- **Testes**: `web/test` (vitest: login, callback, sessão, renovação, logout) e `mcp/scripts/web_smoke.py` no E2E com
-  os três Workers (inclui provar que o token do site não tem `mcp:write`).
-
 ## Mapeamento da planilha
 
 | Coluna | Destino |
@@ -145,5 +107,4 @@ Só leitura: painel do mês, gráfico de 12 meses, lançamentos e o passo a pass
 
 ## Fora da v1 (já previsto no desenho)
 
-- Webapp de cadastro: a tabela `users` já existe, e a allowlist vira status no banco (o auth consultaria via RPC).
-- Revogar PAT por tool/web, renomear/arquivar categoria, alertas de meta via Queue.
+- Revogar PAT por tool, renomear/arquivar categoria, alertas de meta via Queue.
