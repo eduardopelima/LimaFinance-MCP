@@ -66,7 +66,7 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
 ## Mapa (`mcp/src/`)
 
 - `entry.py`: `WorkerEntrypoint`: `fetch` (ASGI → MCP), `queue`, `scheduled`. GET/DELETE `/mcp` → 405 (stateless).
-- `limafinance/server.py`: `MCPServer` (SDK `mcp` 2.x) + registro das 14 tools + `guarded()` (erros e escopo).
+- `limafinance/server.py`: `MCPServer` (SDK `mcp` 2.x) + registro das 15 tools + `guarded()` (erros e escopo).
 - `limafinance/auth.py`: `LimaTokenVerifier` (PAT via D1, OAuth via RPC), `current_actor()` e `actor_from_token()`
   (único lugar que transforma token em `Actor`).
 - `limafinance/schemas.py`: tipos Pydantic dos parâmetros (as descrições viram o JSON Schema que o LLM lê).
@@ -110,7 +110,7 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
   Exceção inesperada vira "Erro interno" + traceback no log.
 - Resposta: dict com centavos **e** string formatada (`valor`, `gasto`, `restante`...). O LLM não deve fazer conta.
 - Tool nova: lógica em `domain/`, tipo em `schemas.py`, registro em `server.py`, teste da parte pura em `tests/`.
-  Mantenha o total baixo (hoje são 14): prefira parâmetro a tool nova.
+  Mantenha o total baixo (hoje são 15): prefira parâmetro a tool nova.
 
 ## Python Workers: armadilhas
 

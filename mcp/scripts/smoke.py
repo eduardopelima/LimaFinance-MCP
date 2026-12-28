@@ -100,15 +100,20 @@ async def mcp_session(label: str, bearer: str) -> None:
     http = create_mcp_http_client(headers={"Authorization": f"Bearer {bearer}"})
     async with Client(streamable_http_client(f"{BASE}/mcp", http_client=http)) as c:
         tools = (await c.list_tools()).tools
-        check(len(tools) == 14, f"[{label}] tools/list: {len(tools)} tools")
+        check(len(tools) == 15, f"[{label}] tools/list: {len(tools)} tools")
         ro = sorted(t.name for t in tools if t.annotations and t.annotations.read_only_hint)
-        check(ro == sorted(["get_context", "list_categories", "list_transactions", "month_summary", "list_recurrences"]),
+        check(ro == sorted(["get_context", "list_categories", "list_transactions", "month_summary", "list_recurrences", "reconcile_bank"]),
               f"[{label}] readOnlyHint só nas de leitura")
         ctx = await c.call_tool("get_context", {})
         data = json.loads(ctx.content[0].text)
         check(not ctx.is_error and data["user"] == a.email.lower(), f"[{label}] get_context: hoje={data['today']} ({data['timezone']})")
         s = await c.call_tool("month_summary", {})
         check(not s.is_error, f"[{label}] month_summary: saldo {json.loads(s.content[0].text)['saldo_do_mes']}")
+        rb = await c.call_tool("reconcile_bank", {"items": [
+            {"id": "smoke-1", "date": "2099-12-10", "amount": "1,00", "kind": "expense", "description": "smoke", "account_type": "credit"},
+        ]})
+        check(not rb.is_error and json.loads(rb.content[0].text)["so_no_banco"]["quantidade"] == 1,
+              f"[{label}] reconcile_bank (só leitura)")
         # Escrita idempotente e reversível num mês distante (não suja os dados reais).
         w = await c.call_tool("set_budget", {"month": "12/2099", "amount": "1,00"})
         u = await c.call_tool("set_budget", {"month": "12/2099", "remove": True})

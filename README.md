@@ -37,7 +37,7 @@ dados nunca passam por este repositório.
 
 São dois Workers na sua conta Cloudflare:
 
-- **`<prefixo>`** (Python): o endpoint `/mcp` com as 14 tools, as regras de negócio, o SQL no D1 e os jobs da fila.
+- **`<prefixo>`** (Python): o endpoint `/mcp` com as 15 tools, as regras de negócio, o SQL no D1 e os jobs da fila.
   Usa [Cloudflare Python Workers](https://developers.cloudflare.com/workers/languages/python/) e o SDK oficial `mcp` 2.x.
 - **`<prefixo>-auth`** (TypeScript): só o servidor OAuth 2.1, com a
   [`workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider). Faz login pelo Google, confere a
@@ -230,7 +230,7 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 | "como fechou outubro?" | `month_summary`: entradas, saídas, categorias e o que está previsto |
 
 <details>
-<summary><b>As 14 tools</b></summary>
+<summary><b>As 15 tools</b></summary>
 
 | Tool | Tipo | |
 |---|---|---|
@@ -239,6 +239,7 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 | `list_transactions` | leitura | competência, datas, tipo, categoria (inclui subcategorias), texto, excluídos, paginação e totais; marca `previsto` |
 | `month_summary` | leitura | entradas, saídas, saldo, categoria vs. meta, teto global, R$/dia, realizado vs. previsto |
 | `list_recurrences` | leitura | regras ativas e até que mês já foram geradas |
+| `reconcile_bank` | leitura | concilia transações do banco (trazidas pela IA) com os lançamentos: conferidos, internos, só no banco (com categoria sugerida), só no limafinance |
 | `add_transactions` | escrita | lote de 1 a 100, atômico, com `idempotency_key` por item |
 | `update_transaction` | escrita | patch parcial; num lançamento de recorrência, vira exceção pontual |
 | `delete_transactions` / `restore_transactions` | escrita | exclusão reversível |
@@ -249,6 +250,17 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 | `end_recurrence` | escrita | encerra e exclui os lançamentos gerados depois do último mês |
 
 </details>
+
+## Conciliar com o banco (open finance)
+
+O limafinance não fala com nenhum banco nem guarda credencial bancária. Quem traz o extrato é a sua IA, de qualquer
+fonte que ela tenha. Por exemplo, o conector oficial e só leitura do [Pluggy Passport](https://www.pluggy.ai/passport)
+(`https://mcp.passport.pluggy.ai/mcp`, gratuito para uso pessoal), adicionado no mesmo Claude ou ChatGPT. Peça
+"concilia dezembro com meu banco": a IA busca as transações, chama `reconcile_bank` e mostra o que bate, o que é
+movimento interno (transferência entre suas contas, pagamento de fatura), o que está só no banco e o que está só no
+limafinance. Com o seu OK, ela lança o que falta com `add_transactions` e a chave `bank:<id>`, que nunca duplica.
+O lote não é gravado nem logado. Use conectores de terceiros só depois de ler o código, e guarde credenciais na
+configuração de usuário do cliente, nunca na pasta do projeto (o pre-commit bloqueia `.mcp.json`).
 
 ## Problemas comuns
 
