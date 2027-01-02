@@ -134,14 +134,7 @@ chamada. A resposta traz centavos e valores formatados por grupo, e um `proximo_
 | Provento | **um valor por mês** → 1 lançamento `income` "Provento do mês" (categoria `Proventos`) |
 | Meta Gasto | **um valor por mês** → `budgets` global do mês |
 
-## Pontos que ainda precisam da sua decisão
-
-1. **Provento/Meta Gasto** são valores mensais repetidos nas linhas? (assumido; erro se divergirem no mesmo mês)
-2. **Valores negativos** na planilha: hoje geram aviso e entram como positivos. "Negativo = entrada"?
-3. **Google como login** (alternativas: GitHub, magic link).
-4. **Escrita no ChatGPT**: só testando no seu plano.
-
-## Fora da v1 (já previsto no desenho)
+## Próximos passos (já previstos no desenho)
 
 - Revogar PAT por tool, renomear/arquivar categoria, alertas de meta via Queue.
 - Conciliação: marcar um lançamento existente como conferido com um id do banco (hoje só o importado pela conciliação
