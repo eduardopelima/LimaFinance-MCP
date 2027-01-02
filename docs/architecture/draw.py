@@ -27,6 +27,8 @@ LINE_ICONS = {
     "shield": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
     "tools": '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
     "chat": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+    "bank": '<path d="M10 18v-7"/><path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/>',
+    "compare": '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',
     "repeat": '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
 }
 
@@ -163,7 +165,7 @@ o = [
     box(990, 190, "KV", "OAUTH_KV · grants", SLATE, "key", caption="tokens só como hash"),
 
     group(360, 336, 540, 290, "WORKER MCP · PYTHON (PYODIDE)", GROUP_W, GROUP_W_FILL, SOFT_INK, "python"),
-    box(384, 390, "Endpoint MCP", "POST /mcp · 15 tools · Pydantic", ic="tools", w=492, kind="soft",
+    box(384, 390, "Endpoint MCP", "POST /mcp · 15 tools (inclui reconcile_bank)", ic="tools", w=492, kind="soft",
         caption="guarded() · escopo mcp:write · user_id vem só do token"),
     box(384, 520, "Cron", "todo dia 00:00 (SP)", ic="clock", w=230, kind="soft"),
     box(646, 520, "Consumer da fila", "rola a janela (sem fim)", ic="workflow", w=230, kind="soft"),
@@ -192,9 +194,17 @@ o = [
     arrow([(988, 549), (878, 549)], "entrega", ORANGE),
     arrow([(761, 520), (761, 494), (1008, 494), (1008, 450)], "rec:<id>:<mês>", GREEN, seg=1, t=0.55),
     arrow([(1220, 549), (1288, 549)], "3 falhas", RED),
+
+    # open finance: fora da Cloudflare do usuário; quem integra é a IA
+    group(32, 676, 262, 120, "OPEN FINANCE (OUTRO MCP)"),
+    box(48, 716, "Pluggy Passport", "MCP oficial · só leitura", TEAL, "bank"),
+    arrow([(262, 636), (262, 714)], "extrato", TEAL, t=0.5, both=True),
+    note(330, 728, "A IA busca o extrato no Pluggy e repassa o lote para reconcile_bank. O limafinance compara com o\n"
+                   "livro-razão e devolve o que bate, o que é movimento interno (fatura, transferência) e o que falta lançar.\n"
+                   "Com o OK do usuário, add_transactions grava com a chave bank:<id>. Nenhuma credencial bancária no limafinance."),
 ]
-write("overview.svg", svg(1572, 690, "limafinance · arquitetura",
-                          "Servidor MCP remoto em Cloudflare: o LLM conversa, as tools gravam no D1. Dois Workers, OAuth 2.1 com login Google.",
+write("overview.svg", svg(1572, 826, "limafinance · arquitetura",
+                          "Livro-razão por conversa em Cloudflare, conciliado com o open finance (Pluggy) pela própria IA. Dois Workers, OAuth 2.1 com login Google.",
                           "".join(o)))
 
 # ───────────────────────────── fluxo 1 · conectar ─────────────────────────────
@@ -263,3 +273,29 @@ f3 = [
 ]
 write("flows/3-recorrencias.svg", svg(1310, 590, "Fluxo 3 · Recorrências",
                                       "A regra guarda o valor padrão; exceções vivem nos lançamentos. Tudo idempotente pela chave rec:<id>:<mês>.", "".join(f3)))
+
+# ───────────────────────────── fluxo 4 · conciliar com o banco ─────────────────────────────
+f4 = [
+    box(40, 250, "Cliente MCP", "\"concilia dezembro com meu banco\"", SLATE, "claude", w=260, h=90),
+    box(460, 110, "Pluggy Passport", "MCP de open finance · só leitura", TEAL, "bank", w=300),
+    group(420, 236, 560, 250, "CLOUDFLARE · SEU LIMAFINANCE", GROUP_CF, GROUP_CF_FILL, ORANGE, "cloudflare"),
+    box(450, 280, "reconcile_bank", "lib/bank.py · só lê", ic="compare", w=300, kind="soft"),
+    box(450, 400, "add_transactions", "idempotency_key = bank:<id>", ic="tools", w=300, kind="soft"),
+    box(1060, 280, "D1", "livro-razão", GREEN, "database", w=220, caption="previstos, recorrências,\ncompetência, categorias"),
+
+    arrow([(170, 250), (170, 139), (458, 139)], "1. search_transactions", TEAL, seg=1, t=0.5, both=True),
+    arrow([(300, 296), (448, 296)], "2. reconcile_bank", INDIGO, t=0.5),
+    arrow([(448, 322), (302, 322)], "4. grupos", INDIGO, t=0.5),
+    arrow([(750, 309), (1058, 309)], "3. lançamentos ±40 dias (user_id)", GREEN, t=0.5),
+    arrow([(170, 340), (170, 429), (448, 429)], "5. com o OK: lança o que falta", ORANGE, seg=1, t=0.5),
+    arrow([(750, 429), (1075, 429), (1075, 340)], "6. batch + audit_log", GREEN, seg=0, t=0.5),
+
+    note(780, 124, "4. grupos devolvidos: ja_importados · conferidos\ninternos · a_revisar · so_no_banco (categoria sugerida\ne candidatos) · so_no_limafinance", SOFT_INK, 12),
+    note(40, 530, "Por que conciliar em vez de importar tudo do banco:\n"
+                  "• parcelas e recorrências já estão no limafinance como previstos antes de a fatura fechar; o banco só mostra depois\n"
+                  "• pagamento de fatura e transferência entre contas próprias ficam em \"internos\": não viram gasto em dobro\n"
+                  "• a competência e as suas categorias continuam do limafinance; o banco confirma valor e data\n"
+                  "• conciliar de novo não duplica nada (bank:<id>); o lote do banco não é gravado nem logado", INK, 12),
+]
+write("flows/4-conciliar.svg", svg(1320, 640, "Fluxo 4 · Conciliar com o banco",
+                                   "Dois MCPs na mesma conversa: o Pluggy traz o extrato, o limafinance decide o que bate e o que falta.", "".join(f4)))

@@ -7,8 +7,12 @@
 ![OAuth](https://img.shields.io/badge/OAuth-2.1%20%2B%20PKCE-1B2632?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-1B2632?style=flat-square)
 
-**Controle financeiro pessoal por conversa.** Um servidor [MCP](https://modelcontextprotocol.io) remoto que substitui a
-planilha de gastos: você fala com o Claude, o ChatGPT ou o Gemini CLI, e eles registram e consultam seus lançamentos.
+**Controle financeiro pessoal por conversa, conferido com o seu banco.** Um servidor [MCP](https://modelcontextprotocol.io)
+remoto que substitui a planilha de gastos: você fala com o Claude, o ChatGPT ou o Gemini CLI, e eles registram e
+consultam seus lançamentos. Com um segundo MCP de open finance na mesma conversa (o
+[Pluggy Passport](https://www.pluggy.ai/passport)), a IA confere o limafinance com o que o banco mostra e lança só o
+que falta.
+
 Não tem app nem site. Cada pessoa publica a própria instância na própria conta Cloudflare (o plano Free basta), e os
 dados nunca passam por este repositório.
 
@@ -17,7 +21,11 @@ dados nunca passam por este repositório.
 > **Você:** o condomínio vai ter rateio de 1.000 em janeiro, fevereiro e março<br>
 > **Claude:** *(update_transaction ×3)* Pronto: esses 3 meses ficam em R$ 1.000,00; a partir de abril volta para R$ 510,00.<br>
 > **Você:** quanto ainda posso gastar esse mês?<br>
-> **Claude:** *(month_summary)* Você gastou R$ 3.212,40 de um teto de R$ 6.000,00. Restam R$ 2.787,60, cerca de R$ 398/dia.
+> **Claude:** *(month_summary)* Você gastou R$ 3.212,40 de um teto de R$ 6.000,00. Restam R$ 2.787,60, cerca de R$ 398/dia.<br>
+> **Você:** concilia dezembro com meu banco<br>
+> **Claude:** *(Pluggy: search_transactions → limafinance: reconcile_bank)* 61 conferidos, 2 internos (pagamento da fatura e
+> uma transferência entre suas contas) e 3 só no banco: iFood R$ 58,40, Uber R$ 23,10 e farmácia R$ 41,90, com categoria
+> sugerida. Lanço os 3?
 
 ![Arquitetura do limafinance](docs/architecture/overview.svg)
 
@@ -31,7 +39,45 @@ dados nunca passam por este repositório.
 - **Escrita segura**: categoria inexistente gera erro (nunca é criada sem você pedir), exclusão é reversível e toda
   escrita fica registrada na auditoria.
 - **Dinheiro em centavos inteiros**, e "hoje" é calculado no seu fuso (`America/Sao_Paulo`).
+- **Conciliação com o banco**: a IA traz o extrato de um MCP de open finance e o `reconcile_bank` separa o que bate, o que
+  é movimento interno e o que falta lançar. Detalhes em [Limafinance + open finance](#limafinance--open-finance).
 - **Importação** do histórico de uma planilha (CSV pt-BR), com dry-run e reexecução segura.
+
+## Limafinance + open finance
+
+São dois MCPs com papéis diferentes, conectados no mesmo assistente:
+
+| | Pluggy Passport (open finance) | limafinance |
+|---|---|---|
+| Papel | **o que o banco já registrou** | **o seu livro-razão**: o que aconteceu e o que vai acontecer |
+| Dados | contas, cartões, saldos e transações, direto dos bancos | lançamentos, competência, categorias, metas, recorrências, previstos |
+| Escrita | só leitura | registra e edita pelas tools, com auditoria |
+| Quem mantém | a Pluggy | você, na sua conta Cloudflare |
+
+O limafinance não conversa com o Pluggy nem com banco nenhum, e não guarda credencial bancária. **Quem integra é a
+IA**: busca as transações no Pluggy, manda o lote para o `reconcile_bank` e mostra o resultado. O limafinance compara
+no servidor, com regras determinísticas, e devolve os grupos já somados. O LLM não faz a conta.
+
+**Por que conciliar em vez de só importar o que o banco mostra:**
+
+- **Compra parcelada e fatura aberta.** O open finance só mostra a parcela quando a fatura fecha. No limafinance a compra
+  parcelada (uma recorrência com fim) e as contas fixas já aparecem como *previstos* nos meses certos, então o mês
+  projetado fica certo antes de o banco saber. Quando a parcela aparece no banco, a conciliação a confere com o
+  previsto, em vez de lançar de novo.
+- **Sem gasto em dobro.** Pagamento de fatura (o débito na conta e o crédito no cartão) e transferência entre as suas
+  contas vão para **internos** e nunca viram lançamento. Se só uma perna veio, vai para **a revisar**, nunca é
+  ignorada em silêncio.
+- **Competência e categorias continuam suas.** O banco confirma valor e data. A fatura de dezembro paga em janeiro
+  segue contando em dezembro, nas suas categorias, não nas do banco.
+- **Nada se perde.** O que está **só no banco** (o iFood que você esqueceu de falar) vem com categoria sugerida pelo seu
+  histórico. O que está **só no limafinance** (dinheiro vivo, um previsto que não aconteceu) também aparece.
+- **Rodar de novo é seguro.** O que a IA lança da conciliação leva a chave `bank:<id>`: na próxima vez aparece como
+  **já importado**, mesmo que você tenha mudado a descrição ou a categoria.
+- **Privacidade.** O lote do banco é processado em memória: não é gravado nem logado. Só vira dado o que você mandou
+  lançar.
+
+Como o `reconcile_bank` recebe um formato neutro (id, data, valor, tipo, conta, parcela), qualquer fonte serve: outro
+MCP de open finance, um extrato colado na conversa ou um CSV.
 
 ## Como funciona
 
@@ -64,6 +110,13 @@ filtra pelo `user_id` que vem do token, nunca de um parâmetro de tool.
 <summary><b>Fluxo 3 · Recorrências</b></summary>
 
 ![Fluxo de recorrências](docs/architecture/flows/3-recorrencias.svg)
+
+</details>
+
+<details>
+<summary><b>Fluxo 4 · Conciliar com o banco</b></summary>
+
+![Fluxo de conciliação com o banco](docs/architecture/flows/4-conciliar.svg)
 
 </details>
 
@@ -157,6 +210,11 @@ que você cola no seu assistente.
 Na tela de consentimento você escolhe se o app pode só ler ou também registrar e editar. Comece a conversa com algo
 como *"quais são minhas categorias?"* para o assistente chamar `get_context`.
 
+**Conecte também o open finance** (opcional, para conciliar). No mesmo assistente, adicione o conector oficial do
+Pluggy Passport: **`https://mcp.passport.pluggy.ai/mcp`**. Ele é só leitura e gratuito para uso pessoal. Crie a conta
+no [Pluggy Passport](https://www.pluggy.ai/passport), conecte os seus bancos lá (só contas com CPF verificado) e faça o
+login quando o assistente pedir. As credenciais ficam no Pluggy e no seu assistente, nunca no limafinance.
+
 **Token fixo (PAT)**, para clientes que só aceitam header. O token aparece uma vez só e o banco guarda apenas o hash:
 
 ```sh
@@ -228,6 +286,8 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 | "cancelei a Netflix em agosto" | `end_recurrence`: os meses seguintes são excluídos (dá para restaurar) |
 | "meta de 6.000 para dezembro" | `set_budget` com teto global |
 | "como fechou outubro?" | `month_summary`: entradas, saídas, categorias e o que está previsto |
+| "comprei uma TV de 3.000 em 10x no cartão" | `create_recurrence` com fim: as 10 parcelas já entram como previstas, antes de cada fatura fechar |
+| "concilia dezembro com meu banco" | a IA busca o extrato no Pluggy, chama `reconcile_bank` e propõe lançar o que falta |
 
 <details>
 <summary><b>As 15 tools</b></summary>
@@ -251,16 +311,26 @@ Fale normalmente. Alguns pedidos que funcionam bem:
 
 </details>
 
-## Conciliar com o banco (open finance)
+## Conciliar com o banco
 
-O limafinance não fala com nenhum banco nem guarda credencial bancária. Quem traz o extrato é a sua IA, de qualquer
-fonte que ela tenha. Por exemplo, o conector oficial e só leitura do [Pluggy Passport](https://www.pluggy.ai/passport)
-(`https://mcp.passport.pluggy.ai/mcp`, gratuito para uso pessoal), adicionado no mesmo Claude ou ChatGPT. Peça
-"concilia dezembro com meu banco": a IA busca as transações, chama `reconcile_bank` e mostra o que bate, o que é
-movimento interno (transferência entre suas contas, pagamento de fatura), o que está só no banco e o que está só no
-limafinance. Com o seu OK, ela lança o que falta com `add_transactions` e a chave `bank:<id>`, que nunca duplica.
-O lote não é gravado nem logado. Use conectores de terceiros só depois de ler o código, e guarde credenciais na
-configuração de usuário do cliente, nunca na pasta do projeto (o pre-commit bloqueia `.mcp.json`).
+Com os dois conectores ligados, peça *"concilia dezembro com meu banco"*. A IA:
+
+1. busca no Pluggy as transações do período, de **todas** as contas e cartões (faltando um cartão, o pagamento da
+   fatura fica sem par e vai para *a revisar*);
+2. chama `reconcile_bank` com o lote (até 500 transações e 400 dias por vez);
+3. mostra os grupos e, com o seu OK, lança o que falta com `add_transactions`.
+
+| Grupo | O que é | O que a IA faz |
+|---|---|---|
+| `ja_importados` | já lançado numa conciliação anterior (chave `bank:<id>`) | nada |
+| `conferidos` | mesmo tipo e valor, data dentro da tolerância (padrão 3 dias); cada lado casa uma vez só | nada |
+| `internos` | pagamento de fatura com as duas pernas, transferência entre contas próprias | nada: não é gasto |
+| `a_revisar` | perna solta com cara de pagamento de fatura | pergunta |
+| `so_no_banco` | não achou no limafinance; vem com `categoria_sugerida` e `candidatos` (ex.: mesmo valor em outra data, parcela × recorrência) | propõe lançar ou pergunta se já está lançado |
+| `so_no_limafinance` | lançado aqui e ausente no banco no período (dinheiro vivo, previsto que não aconteceu) | mostra |
+
+Use conectores de terceiros só depois de entender o que eles leem. Guarde credenciais na configuração de usuário do
+cliente, nunca na pasta do projeto (o pre-commit bloqueia `.mcp.json`).
 
 ## Problemas comuns
 
@@ -270,6 +340,8 @@ configuração de usuário do cliente, nunca na pasta do projeto (o pre-commit b
 | Google diz `redirect_uri_mismatch` | a redirect URI do OAuth client não é idêntica à que o instalador imprimiu |
 | Google diz "app não verificado" ou bloqueia | o e-mail não foi adicionado como *test user* na OAuth consent screen |
 | O assistente não vê uma tool nova | desconecte e reconecte o conector (os clientes guardam a lista de tools) |
+| Conciliação com muitos itens em *a revisar* | faltou um cartão ou uma conta no lote: peça para a IA buscar todas as contas do período |
+| Pluggy não mostra uma conta ou um banco | o Pluggy Passport só expõe contas e conexões com CPF verificado; confira no app do Pluggy |
 | Claude ou ChatGPT não conectam, mas o `curl` funciona | Bot Fight Mode ou WAF da Cloudflare bloqueando os clientes; libere o `/mcp` |
 | `wrangler` reclama de várias contas | defina `CF_ACCOUNT_ID` no `limafinance.env` |
 | Script `.sh` quebra no Linux/CI | o arquivo foi salvo com CRLF; o repositório usa LF (`.gitattributes`) |
