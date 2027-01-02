@@ -2,6 +2,8 @@
 
 Servidor MCP remoto que substitui uma planilha de controle financeiro. O usuário conversa com Claude, ChatGPT ou
 Gemini CLI, e o LLM chama as tools daqui. Não há site: lançar, editar e consultar é sempre pela IA.
+O open finance entra por **outro MCP** no mesmo assistente (ex.: Pluggy Passport): a IA traz o extrato e o
+`reconcile_bank` confere com o livro-razão. O limafinance nunca fala com banco nem guarda credencial bancária.
 Arquitetura e decisões: `docs/ARCHITECTURE.md`. Setup e clientes: `README.md`.
 
 ## Dois Workers
@@ -72,6 +74,10 @@ exige as portas 8787/8788 livres, então pare os `wrangler dev` antes).
 - `limafinance/schemas.py`: tipos Pydantic dos parâmetros (as descrições viram o JSON Schema que o LLM lê).
 - `limafinance/domain/`: regras de negócio + SQL. **Sem dependência de MCP**: recebe `Actor` + valores validados.
 - `limafinance/lib/`: funções puras (dinheiro, datas, texto, ids). Rodam em CPython e Pyodide, testadas com pytest.
+- `limafinance/lib/bank.py` + `domain/reconcile.py`: conciliação banco × livro-razão. Lógica pura e agnóstica de
+  fornecedor em `lib/bank.py` (ordem: já importado `bank:<id>` → interno → conferido → só no banco/só no limafinance);
+  o SQL em `domain/reconcile.py`. **O lote do banco é só leitura**: nunca grave nem logue, e erro cita a posição do
+  item, não o conteúdo. Importar = `add_transactions` com a chave `bank:<id>` devolvida.
 - `limafinance/db.py`: wrapper fino do D1 (`all`, `first`, `run`, `batch`, `batch_all`).
 - `limafinance/jobs.py`: jobs da Queue (`type` + `handle_job`).
 - `scripts/`: rodam em CPython (`uv run`), nunca no Worker: import da planilha, PAT, smoke.
